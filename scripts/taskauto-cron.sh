@@ -108,7 +108,9 @@ set -uo pipefail
 REPO="WolffM/hadoku-tenhands"
 #: The deploy clone, not the ~/repos dev checkout: tenhands deploys here since
 #: 2026-10-21, so this is the code and venv the pm2 services actually run.
-REPO_DIR="/home/hadoku/srv/hadoku-tenhands"
+#: Overridable only so backend/tests/scripts/test_taskauto_cron.py can run this
+#: whole script against a scratch directory; the crontab never sets it.
+REPO_DIR="${TASKAUTO_REPO_DIR:-/home/hadoku/srv/hadoku-tenhands}"
 VAULT="/home/hadoku/repos/hadoku_site/scripts/secrets/dev-vault.mjs"
 STATE="$HOME/.taskauto/cron-state"
 #: The gate — see `has_pending_work`. Runs from the repo's own venv, the same
@@ -236,17 +238,65 @@ fi
 # lands in a queue nobody drains. Dispatching succeeds, no run ever completes,
 # and both of the in-workflow reporters need a run that ran. From out here it
 # is one cheap query, and a queue that is not moving is unambiguous.
+#
+# Unless a PLANNED drain is why (#117). taskauto wants `pm2-host, taskauto`, and
+# one node carries those; while the operator holds that node out under a dated
+# drain the run waits by plan, and "the runner is not consuming work" paged
+# every hour from 2026-11-29 13:17Z to 11-30 07:17Z for a runner that was out of
+# service on purpose.
+# Whether a run is drain-held is the fleet's question, not ours: fleet-manager's
+# queue-health already answers it (hadoku-fleet-manager#186) from the manifest's
+# label offers and the drain record, so this asks it rather than re-deriving
+# drains. It is asked ONLY when the 45-minute rule would otherwise fire, because
+# a sweep reads every repo's queue (~80 s), and an hour with no old run costs
+# nothing extra.
+#
+# Strict in every other direction, the same way queue-health is: the run counts
+# as held only if queue-health answered AND lists this exact run in
+# `drainHeldRuns`. No `fleet`, a timeout, unparseable output or a run it does
+# not list falls through to the page, with why the hold could not be checked.
+# A drain with no end date holds nothing over there, so it still pages here.
 oldest_queued=$(gh run list --workflow=taskauto.yml --repo "$REPO" --limit 20 \
-                  --json status,createdAt \
-                  --jq '[.[] | select(.status == "queued" or .status == "pending")
-                             | .createdAt] | sort | first' 2>/dev/null || echo "")
+                  --json status,createdAt,databaseId \
+                  --jq '[.[] | select(.status == "queued" or .status == "pending")]
+                        | sort_by(.createdAt) | first
+                        | if . == null then "" else "\(.createdAt) \(.databaseId)" end' \
+                  2>/dev/null || echo "")
+read -r oldest_created oldest_id <<<"$oldest_queued"
 
-if [ -n "$oldest_queued" ] && [ "$oldest_queued" != "null" ]; then
-  queued_epoch=$(date -u -d "$oldest_queued" +%s 2>/dev/null || echo 0)
+#: Seconds for one queue-health sweep. It took 78 s on 2026-11-30; this is room.
+QUEUE_HEALTH_TIMEOUT=240
+
+#: Prints the hold (`until …: who`) and returns 0 when queue-health lists run
+#: $1 as drain-held; otherwise prints why not and returns 1.
+drain_hold_of() {
+  local run_id="$1" out rc=0
+  command -v fleet >/dev/null 2>&1 || { echo "no fleet CLI on PATH"; return 1; }
+  out=$(timeout "$QUEUE_HEALTH_TIMEOUT" fleet queue-health --json 2>/dev/null) || rc=$?
+  # A finding elsewhere in the fleet exits non-zero with a full answer on
+  # stdout, so the exit code alone is not "could not look": only a missing
+  # `drainHeldRuns` is.
+  if ! printf '%s' "$out" | jq -e '.drainHeldRuns | type == "array"' >/dev/null 2>&1; then
+    echo "queue-health gave no drainHeldRuns (exit $rc)"
+    return 1
+  fi
+  printf '%s' "$out" | jq -er --arg repo "$REPO" --arg id "$run_id" '
+      first(.drainHeldRuns[] | select(.repo == $repo and (.id | tostring) == $id))
+      | "until \(.drainHeld.until): "
+        + ([.drainHeld.nodes[] | "\(.node) \(.kind): \(.reason)"] | join("; "))' \
+    2>/dev/null || { echo "queue-health does not list run $run_id as drain-held"; return 1; }
+}
+
+if [ -n "${oldest_created:-}" ]; then
+  queued_epoch=$(date -u -d "$oldest_created" +%s 2>/dev/null || echo 0)
   if [ "$queued_epoch" -gt 0 ]; then
     waited_min=$(( ( $(date -u +%s) - queued_epoch ) / 60 ))
     if [ "$waited_min" -ge "$STUCK_QUEUE_MIN" ]; then
-      fail "a taskauto run has been queued ${waited_min}m (>= ${STUCK_QUEUE_MIN}m) — the self-hosted runner is not consuming work"
+      if hold=$(drain_hold_of "$oldest_id"); then
+        log "taskauto run $oldest_id queued ${waited_min}m, HELD by a planned drain ($hold) — not a runner fault"
+      else
+        fail "a taskauto run has been queued ${waited_min}m (>= ${STUCK_QUEUE_MIN}m) — the self-hosted runner is not consuming work (run $oldest_id; not drain-held: $hold)"
+      fi
     fi
   fi
 fi
