@@ -259,11 +259,32 @@ jobs:
         working-directory: frontend
         run: pnpm run build
 
+      # Skip a publish whose tarball is equivalent to the registry's newest:
+      # same files and runtime manifest, only the version, commit SHA, chunk
+      # hashes and devDependencies moved (hadoku-actions publish-gate; the plan
+      # is hadoku_site docs/planning/publish-gate-2026-11-25.md). A bot
+      # dependency bump that changes nothing shipped then sets off no site
+      # update, deploy or fan-out. A dispatch always ships.
+      #
+      # REPORT MODE: `ships` is always 'true' and the would-be verdict is a
+      # notice. Only the publish steps (and the npmjs leg) read `ships`; the
+      # registry check, the dispatch and the redeploy must not (check:repo-policy
+      # enforces it), because after a skip package.json holds the newest
+      # version and everything after the publish runs exactly as on a re-run.
+      - name: Gate the package publish
+        id: gate
+        if: steps.package_changed.outputs.changed == 'true'
+        uses: WolffM/hadoku-actions/publish-gate@v1
+        with:
+          package-dirs: frontend
+        env:
+          NODE_AUTH_TOKEN: ${{ env.HADOKU_NPM_READ_TOKEN }}
+
       # `published` is true only when the registry's newest version was
       # published by this very commit: a re-run, so skip to the notify and
       # redeploy it exists to retry.
       - name: Publish package
-        if: steps.package_changed.outputs.changed == 'true' && steps.version.outputs.published != 'true'
+        if: steps.package_changed.outputs.changed == 'true' && steps.version.outputs.published != 'true' && steps.gate.outputs.ships == 'true'
         working-directory: frontend
         run: pnpm publish --no-git-checks
         env:
