@@ -38,7 +38,10 @@ from typing import Any, Callable, Optional
 
 import requests
 
-from install_id import install_headers
+try:
+    from ..install_id import install_headers
+except ImportError:
+    from install_id import install_headers
 
 logger = logging.getLogger(__name__)
 

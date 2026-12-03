@@ -38,7 +38,10 @@ import urllib.error
 import urllib.request
 from threading import Lock
 
-from install_id import install_headers
+try:
+    from ..install_id import install_headers
+except ImportError:
+    from install_id import install_headers
 
 WHOAMI_URL = os.environ.get("TENHANDS_WHOAMI_URL", "https://hadoku.me/session/whoami")
 # Cloudflare's bot detection blocks the default Python-urllib UA with 1010,
