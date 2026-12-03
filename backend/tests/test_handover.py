@@ -135,10 +135,16 @@ def test_a_sequential_swap_refuses_nothing_and_finishes_what_it_took(tmp_path):
             # waiting.
             assert time.monotonic() - termed < 10, first.lines()
             second = Generation(sock, tmp_path / "gen2.log", "2")
-            time.sleep(0.5)
+            # Gen 2 must be serving the poller, not just ready. Wait for it to
+            # answer, rather than for a fixed time: on a loaded host half a
+            # second covered as few as eight requests.
+            served_before = poller.count
+            deadline = time.monotonic() + 30
+            while poller.count < served_before + 5 and time.monotonic() < deadline:
+                time.sleep(0.02)
         assert answer.startswith(b"HTTP/1.1 200"), answer[:200]
         assert poller.errors == [], poller.errors
-        assert poller.count > 10
+        assert poller.count >= served_before + 5, (served_before, poller.count)
         assert any("serving the handed-over socket" in line for line in second.lines())
         assert any("retired in" in line for line in first.lines()), first.lines()
     finally:
