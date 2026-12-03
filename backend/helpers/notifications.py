@@ -10,6 +10,8 @@ import os
 
 import requests
 
+from install_id import install_headers
+
 logger = logging.getLogger(__name__)
 
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
@@ -70,7 +72,8 @@ def _mirror_to_ledger(title, description, color):
         requests.post(
             MONITORING_TELEMETRY_URL,
             json=body,
-            headers={"X-User-Key": HADOKU_SERVICE_KEY, "Content-Type": "application/json"},
+            headers={"X-User-Key": HADOKU_SERVICE_KEY, "Content-Type": "application/json",
+                     **install_headers()},
             timeout=5,
         )
     except Exception as e:

@@ -29,6 +29,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "backend"))
+from install_id import install_headers  # noqa: E402
 
 
 def _admin_key() -> str:
@@ -43,6 +45,7 @@ def _post(url: str, body: dict, admin_key: str, timeout: int = 60) -> dict:
             "X-User-Key": admin_key,
             "Content-Type": "application/json",
             "User-Agent": "dispatch_batch/2.0",
+            **install_headers(),
         },
         method="POST",
     )
@@ -62,7 +65,7 @@ def _post(url: str, body: dict, admin_key: str, timeout: int = 60) -> dict:
 def _get(url: str, admin_key: str, timeout: int = 30) -> dict:
     req = urllib.request.Request(
         url,
-        headers={"X-User-Key": admin_key, "User-Agent": "dispatch_batch/2.0"},
+        headers={"X-User-Key": admin_key, "User-Agent": "dispatch_batch/2.0", **install_headers()},
     )
     return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
 

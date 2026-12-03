@@ -38,6 +38,8 @@ from typing import Any, Callable, Optional
 
 import requests
 
+from install_id import install_headers
+
 logger = logging.getLogger(__name__)
 
 
@@ -792,7 +794,7 @@ class TaskBoardClient:
             resp = self._transport(
                 method, url,
                 json=json_body, params=params,
-                headers={"X-User-Key": self.user_key},
+                headers={"X-User-Key": self.user_key, **install_headers()},
                 timeout=self.timeout,
             )
         except requests.Timeout as e:

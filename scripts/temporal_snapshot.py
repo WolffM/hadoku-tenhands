@@ -20,6 +20,9 @@ import urllib.request
 from collections import Counter
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from install_id import install_headers  # noqa: E402
+
 DISPATCH_BASE = "https://hadoku.me/tenhands/api/temporal"
 DEVVAULT_LOCAL = Path(__file__).parent.parent / ".devvault.local.json"
 
@@ -28,7 +31,7 @@ def _get(url: str, headers: dict, timeout: int = 20):
     # Cloudflare (in front of hadoku.me) 403s the default `Python-urllib`
     # User-Agent as a suspected bot — send a curl-style UA so the request
     # is treated the same as the curl calls this script replaces.
-    headers = {"User-Agent": "curl/8.5.0", **headers}
+    headers = {"User-Agent": "curl/8.5.0", **headers, **install_headers()}
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))

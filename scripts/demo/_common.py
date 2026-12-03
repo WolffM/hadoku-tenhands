@@ -17,6 +17,9 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "backend"))
+from install_id import install_headers  # noqa: E402
+
 BASE_URL = os.environ.get("TENHANDS_BASE_URL", "https://hadoku.me/tenhands")
 
 # The only repo any demo script is allowed to mutate. Override via env for a
@@ -52,6 +55,7 @@ def api_post(path: str, body: dict, timeout: int = 120) -> dict:
             "X-User-Key": admin_key(),
             "Content-Type": "application/json",
             "User-Agent": "tenhands-demo/1.0",
+            **install_headers(),
         },
         method="POST",
     )
@@ -68,7 +72,7 @@ def api_post(path: str, body: dict, timeout: int = 120) -> dict:
 def api_get(path: str, timeout: int = 30) -> dict:
     req = urllib.request.Request(
         f"{BASE_URL}{path}",
-        headers={"X-User-Key": admin_key(), "User-Agent": "tenhands-demo/1.0"},
+        headers={"X-User-Key": admin_key(), "User-Agent": "tenhands-demo/1.0", **install_headers()},
     )
     return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
 

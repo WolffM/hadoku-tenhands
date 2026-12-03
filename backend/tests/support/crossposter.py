@@ -28,6 +28,8 @@ class FakeCrossposter:
     leases: list[dict] = field(default_factory=list)
     outcomes: list[dict] = field(default_factory=list)
     user_agents: list[str] = field(default_factory=list)
+    #: Each request's X-Hadoku-Install, None where it carried none.
+    installs: list[str | None] = field(default_factory=list)
     url: str = ""
 
     def active(self) -> str | None:
@@ -53,6 +55,7 @@ class FakeCrossposter:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
                 fake.user_agents.append(self.headers.get("User-Agent", ""))
+                fake.installs.append(self.headers.get("X-Hadoku-Install"))
                 if self.headers.get("X-User-Key") != fake.key:
                     return self._send(403, {"error": "forbidden", "required": "service"})
                 if self.path == "/claude-code/lease":

@@ -23,13 +23,16 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from install_id import install_headers  # noqa: E402
+
 DISPATCH_BASE = "https://hadoku.me/tenhands/api/temporal"
 DEVVAULT_LOCAL = Path(__file__).parent.parent / ".devvault.local.json"
 
 
 def _request(url: str, headers: dict, data: bytes | None = None, timeout: int = 30):
     # curl-style UA — Cloudflare 403s the default Python-urllib agent.
-    headers = {"User-Agent": "curl/8.5.0", **headers}
+    headers = {"User-Agent": "curl/8.5.0", **headers, **install_headers()}
     req = urllib.request.Request(url, headers=headers, data=data,
                                  method="POST" if data else "GET")
     with urllib.request.urlopen(req, timeout=timeout) as resp:

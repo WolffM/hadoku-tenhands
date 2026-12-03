@@ -303,6 +303,7 @@ jobs:
                 duration_ms: 0}' > /tmp/taskauto-prev.json
             curl -sS -f -X POST https://hadoku.me/health/api/jobs \
               -H "X-User-Key: $HADOKU_SERVICE_KEY" \
+              -H "X-Hadoku-Install: $(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hadoku/install-id" 2>/dev/null)" \
               -H 'Content-Type: application/json' \
               --data @/tmp/taskauto-prev.json \
               && echo "recorded $prev_id as skipped" \
@@ -334,6 +335,7 @@ jobs:
           # Never fail THIS run over reporting the last one.
           curl -sS -f -X POST https://hadoku.me/health/api/jobs \
             -H "X-User-Key: $HADOKU_SERVICE_KEY" \
+            -H "X-Hadoku-Install: $(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hadoku/install-id" 2>/dev/null)" \
             -H 'Content-Type: application/json' \
             --data @/tmp/taskauto-prev.json \
             && echo "reported $prev_id as $status" \

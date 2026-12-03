@@ -38,6 +38,8 @@ import urllib.error
 import urllib.request
 from threading import Lock
 
+from install_id import install_headers
+
 WHOAMI_URL = os.environ.get("TENHANDS_WHOAMI_URL", "https://hadoku.me/session/whoami")
 # Cloudflare's bot detection blocks the default Python-urllib UA with 1010,
 # which would silently demote every authenticated caller to public. Identify
@@ -125,7 +127,7 @@ def _fetch_from_whoami(key: str) -> tuple[str, bool] | None:
     retries)."""
     req = urllib.request.Request(
         f"{WHOAMI_URL}?list={WRITE_LIST}",
-        headers={"X-User-Key": key, "User-Agent": USER_AGENT},
+        headers={"X-User-Key": key, "User-Agent": USER_AGENT, **install_headers()},
     )
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as r:

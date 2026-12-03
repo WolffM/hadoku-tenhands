@@ -25,6 +25,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
+from install_id import install_headers  # noqa: E402
 from temporal.judge import score, JudgeUnreachable, JudgeParseError  # noqa: E402
 
 
@@ -40,7 +41,7 @@ def _fetch_saml_token() -> str | None:
         vkey = json.loads((REPO_ROOT / ".devvault.local.json").read_text())["key"]
         req = urllib.request.Request(
             f"https://hadoku.me/mgmt/api/secrets/get/{SAML_TOKEN_VAULT_KEY}",
-            headers={"X-User-Key": vkey, "User-Agent": "curl/8.5.0"},
+            headers={"X-User-Key": vkey, "User-Agent": "curl/8.5.0", **install_headers()},
         )
         body = json.loads(urllib.request.urlopen(req, timeout=15).read())
         return body.get("value")

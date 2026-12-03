@@ -185,6 +185,7 @@ report() {  # report <status> <error-text>
   PAYLOAD="$payload" timeout 60 node "$VAULT" -- bash -c '
       curl -sS -f -X POST https://hadoku.me/health/api/jobs \
         -H "X-User-Key: $HADOKU_SERVICE_KEY" \
+        -H "X-Hadoku-Install: $(cat "${XDG_CONFIG_HOME:-$HOME/.config}/hadoku/install-id" 2>/dev/null)" \
         -H "Content-Type: application/json" \
         --data "$PAYLOAD" >/dev/null
     ' >/dev/null 2>&1 \

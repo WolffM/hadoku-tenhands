@@ -93,6 +93,13 @@ request additionally needs service tier **and** a seat on the
 The debug routes gate separately, at admin tier specifically
 (`backend/routes/debug/_middleware.py`).
 
+Going the other way, every call this repo makes to `hadoku.me` with its own
+key also sends `install_headers()` from `backend/install_id.py`: this
+machine's installation id, which dev-vault keeps in
+`~/.config/hadoku/install-id`. Without it the edge pages the operator each
+time hokon's VPN exit changes. A new keyed call merges it the same way; a curl
+sends `-H "X-Hadoku-Install: $(cat ~/.config/hadoku/install-id 2>/dev/null)"`.
+
 ## Tests and gates
 
 ```sh

@@ -48,6 +48,7 @@ trap 'rm -f "${TMP}"' EXIT
 HTTP_STATUS="$(curl --silent --show-error --fail-with-body \
   --max-time 10 \
   --header "X-User-Key: ${SERVICE_KEY}" \
+  --header "X-Hadoku-Install: $(cat "${XDG_CONFIG_HOME:-${HOME:-}/.config}/hadoku/install-id" 2>/dev/null)" \
   --output "${TMP}" \
   --write-out '%{http_code}' \
   "${BROKER_URL}" || true)"

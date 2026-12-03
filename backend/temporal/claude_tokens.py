@@ -37,6 +37,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
+from install_id import install_headers
+
 logger = logging.getLogger(__name__)
 
 #: Where crossposter is reached: through the edge, at service tier, behind the
@@ -223,7 +225,7 @@ class LeaseClient:
     def _call(self, path: str, body: dict) -> requests.Response:
         return self._post(
             self.base_url + path, json=body, timeout=HTTP_TIMEOUT_S,
-            headers={"X-User-Key": self.key, "User-Agent": USER_AGENT},
+            headers={"X-User-Key": self.key, "User-Agent": USER_AGENT, **install_headers()},
         )
 
     def lease(self) -> Lease:

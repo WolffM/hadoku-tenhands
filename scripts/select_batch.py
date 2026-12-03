@@ -34,6 +34,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 # Reuse smoke's data acquisition (fetch_issue_data, compute_flags, build_payload)
 import smoke_actionability as smoke  # noqa: E402
+from install_id import install_headers  # noqa: E402
 from temporal.judge import score, JudgeUnreachable, JudgeParseError  # noqa: E402
 
 
@@ -42,7 +43,7 @@ def _admin_key() -> str:
 
 
 def _get(url: str, headers: dict, timeout: int = 30) -> dict:
-    req = urllib.request.Request(url, headers={**headers, "User-Agent": "select_batch/1.0"})
+    req = urllib.request.Request(url, headers={**headers, "User-Agent": "select_batch/1.0", **install_headers()})
     return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
 
 
