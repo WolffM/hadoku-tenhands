@@ -46,8 +46,8 @@ importers:
         specifier: ^1.0.18
         version: 1.0.18
       '@wolffm/logger':
-        specifier: 1.4.6
-        version: 1.4.6
+        specifier: 1.4.7
+        version: 1.4.7
       '@wolffm/task-ui-components':
         specifier: 4.23.52
         version: 4.23.52(@wolffm/themes@5.14.22(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -507,8 +507,8 @@ packages:
     resolution: {integrity: sha512-ZnW1nQ9AkF7SiFWXM0Up+BnR7IuYnMZiTvJmiw8eZZ67h3UcUx2Ks4Zf8QxRpiAp6IMP85wTTLLK0HnGK0cMwQ==, tarball: https://npm.pkg.github.com/download/@wolffm/catalogue/1.0.18/a5d75f88b8a3a2e01c2be28c4788fe17d738113d}
     engines: {node: '>=18'}
 
-  '@wolffm/logger@1.4.6':
-    resolution: {integrity: sha512-eS8dFtssYBhgzHq+20vlng6+8i8G2NnyM1ov/ZBV3mrZLwYZAW2lfm7gdRLu8tXxjCknVE6nNRuhji3BXhwVng==, tarball: https://npm.pkg.github.com/download/@wolffm/logger/1.4.6/f9daf9a820ac0d3d27387de530e854b971f82cd9}
+  '@wolffm/logger@1.4.7':
+    resolution: {integrity: sha512-sZK3qGVoElWNeO6WYZNJuuVsQLapsVh9JTckCZZ9pKvmvdUH9T3GTeDkBkwljJd71wZ0qfffmcXI/0IIEn8zOA==, tarball: https://npm.pkg.github.com/download/@wolffm/logger/1.4.7/68eb3cb52fd623d90e8c6df04e83ac14e2209675}
     engines: {node: '>=18'}
 
   '@wolffm/prefs-client@1.2.4':
@@ -1848,7 +1848,7 @@ snapshots:
 
   '@wolffm/catalogue@1.0.18': {}
 
-  '@wolffm/logger@1.4.6': {}
+  '@wolffm/logger@1.4.7': {}
 
   '@wolffm/prefs-client@1.2.4(react@19.2.8)(zod@4.6.7)':
     dependencies:

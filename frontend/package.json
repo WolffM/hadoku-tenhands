@@ -66,7 +66,7 @@
     "@typescript-eslint/parser": "^8.66.0",
     "@vitejs/plugin-react": "^6.0.5",
     "@wolffm/catalogue": "^1.0.18",
-    "@wolffm/logger": "1.4.6",
+    "@wolffm/logger": "1.4.7",
     "@wolffm/task-ui-components": "4.23.52",
     "@wolffm/themes": "5.14.22",
     "eslint": "^10.8.0",
