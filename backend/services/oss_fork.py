@@ -27,7 +27,6 @@ try:
 except ImportError:
     from config import COPILOT_REVIEWER, GITHUB_NOREPLY_EMAIL_TEMPLATE
 from .github_api import run_gh_command
-from .oss_service import _parse_jsonl
 
 try:
     from .oss_runner_setup import OSSRunnerSetupMixin

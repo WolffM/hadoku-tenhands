@@ -20,7 +20,7 @@ import asyncio
 import logging
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -452,23 +452,13 @@ class GateInput:
     pipeline: str = CRIMSON_KITTY
 
 
-@dataclass
-class GateOutcome:
-    name: str
-    verdict: str
-    reason: str
-    score: float | None
-    kind: str
-
-
 @activity.defn(name="run_gates")
 async def act_run_gates(inp: GateInput) -> list[dict]:
     """Returns gate results as plain dicts.
 
     Temporal's default JSON data converter doesn't round-trip dataclasses
     cleanly across the workflow boundary, so we serialize to dict here and
-    the workflow accesses by key. Tests can use the GateOutcome helper to
-    construct fake results that match this shape.
+    the workflow accesses by key.
     """
     from .gates import IssueRef as GateIssueRef, run_gates
     # Import gate modules so their @gate decorators populate the registry.
@@ -638,5 +628,3 @@ MAIN_ACTIVITIES = [
     act_watch_upstream_pr_state,
     act_notify_human_comments_for_issue,
 ]
-
-ALL_ACTIVITIES = MAIN_ACTIVITIES + COPILOT_ACTIVITIES

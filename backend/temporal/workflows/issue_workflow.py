@@ -33,7 +33,6 @@ with workflow.unsafe.imports_passed_through():
         EnvironmentInput,
         ForkInput,
         GateInput,
-        GateOutcome,
         InboxInput,
         ReadReviewSummaryInput,
         RemediationInput,

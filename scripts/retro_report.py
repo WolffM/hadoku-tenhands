@@ -36,10 +36,9 @@ _BACKEND_DIR = os.path.join(os.path.dirname(__file__), "..", "backend")
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 try:
-    from helpers.bot_filter import BOT_LOGINS as _BOT_LOGINS, is_bot as _is_bot
+    from helpers.bot_filter import is_bot as _is_bot
 except ImportError:
     # Fallback if running outside the repo structure
-    _BOT_LOGINS = set()
     def _is_bot(login: str) -> bool:
         return not login or login.lower().endswith("[bot]")
 

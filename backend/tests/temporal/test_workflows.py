@@ -27,7 +27,6 @@ from temporal.temporal_activities import (
     EnvironmentInput,
     ForkInput,
     GateInput,
-    GateOutcome,
     InboxInput,
     NotifyHumanCommentsInput,
     ReadReviewSummaryInput,

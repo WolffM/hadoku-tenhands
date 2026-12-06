@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from io import StringIO
 from pathlib import Path
 
 
