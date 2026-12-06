@@ -35,6 +35,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
+from install_id import install_headers
+
 #: Same default and override as `dev-vault.mjs`. The broker is reached through
 #: edge-router at the gated `/mgmt/*` prefix, never a direct subdomain.
 BROKER = os.environ.get("MGMT_API_BASE", "https://hadoku.me/mgmt").rstrip("/")
@@ -161,7 +163,9 @@ def fetch(env_name: str) -> str:
 
     req = urllib.request.Request(
         f"{BROKER}/api/secrets/get/{urllib.parse.quote(vault_key, safe='')}",
-        headers={"X-User-Key": service_key(), "User-Agent": USER_AGENT},
+        # The install id beside the key: without it, a run from a network the
+        # edge has not seen for this key pages the auth channel (#143).
+        headers={"X-User-Key": service_key(), "User-Agent": USER_AGENT, **install_headers()},
     )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:

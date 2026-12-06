@@ -18,6 +18,7 @@ import install_id
 from install_id import install_headers
 from middleware import whoami
 from temporal import claude_tokens as CT
+from tests.support import vault
 
 ID = "0123456789abcdef0123456789abcdef"
 
@@ -110,6 +111,44 @@ def test_whoami_forwards_the_install_id_beside_the_key(config_home, monkeypatch)
         monkeypatch.setattr(whoami, "WHOAMI_URL", f"http://127.0.0.1:{server.server_address[1]}/session/whoami")
         assert whoami._fetch_from_whoami("caller-key") == ("service", False)
     finally:
+        server.shutdown()
+        server.server_close()
+    assert seen == [{"X-User-Key": "caller-key", "X-Hadoku-Install": ID}]
+
+
+def test_the_test_suites_vault_fetch_forwards_the_install_id_beside_the_key(config_home, monkeypatch):
+    """The suite's own broker fetch is a keyed call to the edge like any other:
+    without the id, every run from a new network paged the auth channel (#143)."""
+    write_id(config_home, ID)
+    seen: list[dict] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            seen.append({k: self.headers.get(k) for k in ("X-User-Key", "X-Hadoku-Install")})
+            raw = json.dumps({"success": True, "value": "not-a-secret"}).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    # `fetch` and `service_key` are cached per process; a fake value left in
+    # either would reach the real-CLI judge test that fetches the same name.
+    vault.fetch.cache_clear()
+    vault.service_key.cache_clear()
+    try:
+        monkeypatch.setattr(vault, "BROKER", f"http://127.0.0.1:{server.server_address[1]}/mgmt")
+        monkeypatch.setenv("HADOKU_VAULT_KEY", "caller-key")
+        monkeypatch.delenv("HADOKU_SERVICE_KEY", raising=False)
+        assert vault.fetch("HADOKU_SERVICE_KEY") == "not-a-secret"
+    finally:
+        vault.fetch.cache_clear()
+        vault.service_key.cache_clear()
         server.shutdown()
         server.server_close()
     assert seen == [{"X-User-Key": "caller-key", "X-Hadoku-Install": ID}]
