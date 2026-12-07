@@ -49,11 +49,11 @@ importers:
         specifier: 1.4.8
         version: 1.4.8
       '@wolffm/task-ui-components':
-        specifier: 4.23.54
-        version: 4.23.54(@wolffm/themes@5.14.24(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 4.23.55
+        version: 4.23.55(@wolffm/themes@5.14.25(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@wolffm/themes':
-        specifier: 5.14.24
-        version: 5.14.24(react@19.2.8)
+        specifier: 5.14.25
+        version: 5.14.25(react@19.2.8)
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
@@ -518,22 +518,22 @@ packages:
     resolution: {integrity: sha512-szs2TYvTmlNv+MZdrTy4pBrlEeeWcxNawPbVrsI67iceeUI3biRqotXQ4dES5TcKaNAjlzIKoxpO7joUem/JlQ==, tarball: https://npm.pkg.github.com/download/@wolffm/logger/1.4.8/b151437faa0c59430f91e0e106120253af14eac9}
     engines: {node: '>=18'}
 
-  '@wolffm/prefs-client@1.2.5':
-    resolution: {integrity: sha512-RrFOtSmPDZvgXVLT3bIi8qbRcyIMT60PPdJ3E3xrv3aZjdbRdNmpiNKBfyKJqwyO6gym2Bx1GWVyCnytGBO0tw==, tarball: https://npm.pkg.github.com/download/@wolffm/prefs-client/1.2.5/6dd405dd5c902e1cdf6b1f83638eb010242d781a}
+  '@wolffm/prefs-client@1.2.6':
+    resolution: {integrity: sha512-OY9NHi5/LleKB8xhjUZHOtAhwIAti0wwo4efVilEumiDSjCPY3iozvUvGcFR5NuN9nTbLWtdqjFNiAiIUc9e1g==, tarball: https://npm.pkg.github.com/download/@wolffm/prefs-client/1.2.6/183e505da98f5d288878d34267cba91298a23bfc}
     engines: {node: '>=18'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       zod: ^4.0.0
 
-  '@wolffm/task-ui-components@4.23.54':
-    resolution: {integrity: sha512-33DMzc4HJaEbcuArmhha4CuqpzmQZyepMXK2/ru7gy6Y8nuQjl45IFWu/UxIblthwgQk9cB390RKcLmKhP6syw==, tarball: https://npm.pkg.github.com/download/@wolffm/task-ui-components/4.23.54/d2be120c8444d30152ba1b8bfb8a9d189d5f3d98}
+  '@wolffm/task-ui-components@4.23.55':
+    resolution: {integrity: sha512-toyTB5nf9nxtWQgkle452toJSelZCqnBv7P0Lx8a6Cbz7rrZzkNuSn/2nJXfgTTS4nOm+z4mMF027I1E73Ae6A==, tarball: https://npm.pkg.github.com/download/@wolffm/task-ui-components/4.23.55/5caf8342b0569c59e16d1b06454910a8fa07855a}
     peerDependencies:
       '@wolffm/themes': '*'
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
-  '@wolffm/themes@5.14.24':
-    resolution: {integrity: sha512-MweyfXEFdrCkRNjEnetDVqdGWKNXOK+9Ur7L9wD62XNHT/S00YddumPerNBeeudqST9VqznGEhSxUbFq1t2Fbw==, tarball: https://npm.pkg.github.com/download/@wolffm/themes/5.14.24/f52db67f17d647368726152501a817aafeb7f019}
+  '@wolffm/themes@5.14.25':
+    resolution: {integrity: sha512-5f7sGqx4tuTUNDOZHFRkLExxKZSRNSuSi/r93HUzUJg5OO4vWZBjYCbNKgtsC2wQoFSt0EWm80X/novx1vkjKw==, tarball: https://npm.pkg.github.com/download/@wolffm/themes/5.14.25/9fa37e3615c5b024b5507539fbe4aa88e15a0af2}
     hasBin: true
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -1849,20 +1849,20 @@ snapshots:
 
   '@wolffm/logger@1.4.8': {}
 
-  '@wolffm/prefs-client@1.2.5(react@19.2.8)(zod@4.6.7)':
+  '@wolffm/prefs-client@1.2.6(react@19.2.8)(zod@4.6.7)':
     dependencies:
       react: 19.2.8
       zod: 4.6.7
 
-  '@wolffm/task-ui-components@4.23.54(@wolffm/themes@5.14.24(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@wolffm/task-ui-components@4.23.55(@wolffm/themes@5.14.25(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@wolffm/themes': 5.14.24(react@19.2.8)
+      '@wolffm/themes': 5.14.25(react@19.2.8)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  '@wolffm/themes@5.14.24(react@19.2.8)':
+  '@wolffm/themes@5.14.25(react@19.2.8)':
     dependencies:
-      '@wolffm/prefs-client': 1.2.5(react@19.2.8)(zod@4.6.7)
+      '@wolffm/prefs-client': 1.2.6(react@19.2.8)(zod@4.6.7)
       react: 19.2.8
       zod: 4.6.7
 
