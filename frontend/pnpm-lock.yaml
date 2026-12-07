@@ -46,8 +46,8 @@ importers:
         specifier: ^1.0.18
         version: 1.0.18
       '@wolffm/logger':
-        specifier: 1.4.7
-        version: 1.4.7
+        specifier: 1.4.8
+        version: 1.4.8
       '@wolffm/task-ui-components':
         specifier: 4.23.53
         version: 4.23.53(@wolffm/themes@5.14.23(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -507,12 +507,12 @@ packages:
     resolution: {integrity: sha512-ZnW1nQ9AkF7SiFWXM0Up+BnR7IuYnMZiTvJmiw8eZZ67h3UcUx2Ks4Zf8QxRpiAp6IMP85wTTLLK0HnGK0cMwQ==, tarball: https://npm.pkg.github.com/download/@wolffm/catalogue/1.0.18/a5d75f88b8a3a2e01c2be28c4788fe17d738113d}
     engines: {node: '>=18'}
 
-  '@wolffm/logger@1.4.7':
-    resolution: {integrity: sha512-sZK3qGVoElWNeO6WYZNJuuVsQLapsVh9JTckCZZ9pKvmvdUH9T3GTeDkBkwljJd71wZ0qfffmcXI/0IIEn8zOA==, tarball: https://npm.pkg.github.com/download/@wolffm/logger/1.4.7/68eb3cb52fd623d90e8c6df04e83ac14e2209675}
+  '@wolffm/logger@1.4.8':
+    resolution: {integrity: sha512-szs2TYvTmlNv+MZdrTy4pBrlEeeWcxNawPbVrsI67iceeUI3biRqotXQ4dES5TcKaNAjlzIKoxpO7joUem/JlQ==, tarball: https://npm.pkg.github.com/download/@wolffm/logger/1.4.8/b151437faa0c59430f91e0e106120253af14eac9}
     engines: {node: '>=18'}
 
-  '@wolffm/prefs-client@1.2.4':
-    resolution: {integrity: sha512-w8HFfOTrQJC1py1rtFCid2hnoZvKSad3hBKifbkK5t8HbaQQY1jOevYDTc6gg4SogalORSaiWx8YA7WALU6Ykg==, tarball: https://npm.pkg.github.com/download/@wolffm/prefs-client/1.2.4/84c4cc8cd59dc343d7379f479749086b2aea644f}
+  '@wolffm/prefs-client@1.2.5':
+    resolution: {integrity: sha512-RrFOtSmPDZvgXVLT3bIi8qbRcyIMT60PPdJ3E3xrv3aZjdbRdNmpiNKBfyKJqwyO6gym2Bx1GWVyCnytGBO0tw==, tarball: https://npm.pkg.github.com/download/@wolffm/prefs-client/1.2.5/6dd405dd5c902e1cdf6b1f83638eb010242d781a}
     engines: {node: '>=18'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -1848,9 +1848,9 @@ snapshots:
 
   '@wolffm/catalogue@1.0.18': {}
 
-  '@wolffm/logger@1.4.7': {}
+  '@wolffm/logger@1.4.8': {}
 
-  '@wolffm/prefs-client@1.2.4(react@19.2.8)(zod@4.6.7)':
+  '@wolffm/prefs-client@1.2.5(react@19.2.8)(zod@4.6.7)':
     dependencies:
       react: 19.2.8
       zod: 4.6.7
@@ -1863,7 +1863,7 @@ snapshots:
 
   '@wolffm/themes@5.14.23(react@19.2.8)':
     dependencies:
-      '@wolffm/prefs-client': 1.2.4(react@19.2.8)(zod@4.6.7)
+      '@wolffm/prefs-client': 1.2.5(react@19.2.8)(zod@4.6.7)
       react: 19.2.8
       zod: 4.6.7
 
