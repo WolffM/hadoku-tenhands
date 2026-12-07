@@ -10,7 +10,7 @@
  *   - Links to context brief and upstream PR body (open in side panel)
  */
 
-import React, { useState, useEffect } from 'react'
+import { type ReactNode, useState, useEffect } from 'react'
 import type { BatchIssue, PrComment, PrCommit, UpstreamIssueMention } from '../../api/types'
 import { formatTimeAgo } from '../../utils'
 import { getRetroPRCommits } from '../../api/endpoints'
@@ -267,7 +267,7 @@ function RetroSection({
   defaultOpen = false
 }: {
   title: string
-  children: React.ReactNode
+  children: ReactNode
   accent?: boolean
   defaultOpen?: boolean
 }) {
