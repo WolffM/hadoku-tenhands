@@ -25,6 +25,10 @@ concurrency:
 jobs:
   publish:
     runs-on: ${{ fromJSON(vars.CI_RUNNER) }}
+    # A hung run would hold its runner for six hours.
+    # 15 minutes is over twice its p95 in the 14 days to 2026-12-08
+    # (83s, slowest 600s, n=26), loaded claws included.
+    timeout-minutes: 15
     steps:
       - name: Mark the start, so the reported duration is real
         run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
@@ -331,6 +335,9 @@ jobs:
         # If this step is ever removed, put deploy.yml back on `on: push` or the
         # backend stops deploying entirely, silently.
         #
+        # `sha` names the commit this run shipped: deploy.yml deploys it only
+        # once Tests has passed on it (the CI gate there, 2026-12-08).
+        #
         # Sent with the job's own token (`actions: write` above): dispatching a
         # workflow in THIS repo needs nothing broader.
         env:
@@ -343,7 +350,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            -d '{"ref":"${{ github.ref_name }}"}')
+            -d '{"ref":"${{ github.ref_name }}","inputs":{"sha":"${{ github.sha }}"}}')
 
           # Fail the run on a failed dispatch. The alternative is a green publish
           # whose backend never deployed — main looks shipped, prod is not, and
@@ -365,3 +372,4 @@ jobs:
           job-name: tenhands:publish
           service-key: ${{ secrets.KEY_SERVICE_TENHANDS }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 15

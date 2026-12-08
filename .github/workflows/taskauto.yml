@@ -117,7 +117,7 @@ concurrency:
 jobs:
   run:
     name: drain the board
-    runs-on: [self-hosted, pm2-host, taskauto]
+    runs-on: [self-hosted, pm2-host, taskauto] # the pm2 host's opt-in registration: ~/.taskauto and the claude CLI live there
     timeout-minutes: 45
 
     env:

@@ -26,7 +26,9 @@ on:
 # One in-flight deploy at a time; let a newer commit supersede an older build.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Never cancelled: the run in flight finishes, and a newer one waits its
+  # turn (hadoku_site docs/operations/CI_STANDARD.md).
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -38,7 +40,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      started-at: ${{ steps.start.outputs.at }}
     steps:
+      - name: Mark the start, for pages-report's duration
+        id: start
+        run: echo "at=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v6
 
       # setup-pnpm pins pnpm_config_store_dir for the whole job, so pnpm 11's
@@ -76,9 +84,35 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # A hung run would hold its runner for six hours.
+    # 10 minutes is over twice its p95 in the 14 days to 2026-12-08
+    # (16s, slowest 16s, n=17), loaded claws included.
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # The two jobs above run on GitHub-hosted runners, which cannot report:
+  # Cloudflare challenges every request from one to hadoku.me, and no key
+  # leaves one. Our runner reports their result instead, so a Pages deploy
+  # that went red is not seen only by whoever opens the Actions tab.
+  pages-report:
+    needs: [build, deploy]
+    if: always()
+    runs-on: ${{ fromJSON(vars.CI_RUNNER) }}
+    timeout-minutes: 5
+    steps:
+      - name: Carry the hosted jobs' start, so the reported duration is real
+        run: echo "JOB_STARTED_AT=${{ needs.build.outputs.started-at }}" >> "$GITHUB_ENV"
+
+      - name: Report the outcome so a silent failure can't hide
+        if: always()
+        uses: WolffM/hadoku-actions/report-job@v1
+        with:
+          job-name: tenhands:pages
+          outcome: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
+          service-key: ${{ secrets.KEY_SERVICE_TENHANDS }}
+          started-at: ${{ env.JOB_STARTED_AT }}

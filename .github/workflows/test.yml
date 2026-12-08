@@ -146,7 +146,7 @@ jobs:
       github.event_name != 'pull_request' ||
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
                github.event.pull_request.author_association)
-    runs-on: [self-hosted, pm2-host, taskauto]
+    runs-on: [self-hosted, pm2-host, taskauto] # the same host as `backend` above: the real claude CLI and its credential live there
     timeout-minutes: 10
 
     steps:

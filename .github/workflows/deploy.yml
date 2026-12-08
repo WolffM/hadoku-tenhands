@@ -26,17 +26,87 @@ name: Deploy to PM2
 # backend never ships a contract the frontend could not ship against.
 on:
   workflow_dispatch: # Manual trigger, and how publish.yml chains to this.
+    inputs:
+      sha:
+        description: "Set by publish.yml: the commit it shipped. Empty on a manual run, which deploys this ref with no gate."
+        required: false
+        default: ""
 
+# One deploy at a time, and none is ever cancelled: a run killed between its
+# two requests leaves the Flask app and the Temporal worker on different
+# commits. A newer pending run replaces an older pending one, so the latest
+# commit wins (hadoku_site docs/operations/CI_STANDARD.md).
 concurrency:
-  group: deploy
-  cancel-in-progress: true
+  group: deploy-tenhands
+  cancel-in-progress: false
+
+permissions:
+  actions: read # the Tests run this deploy waits for
 
 jobs:
   deploy:
     runs-on: ${{ fromJSON(vars.CI_RUNNER) }}
+    # Up to twenty minutes waiting for Tests (see the gate), then two requests
+    # of a few seconds each (p95 11s, n=26, in the 14 days to 2026-12-08).
+    # Passed to report-job, so a timeout reports as a failure.
+    timeout-minutes: 30
     steps:
       - name: Mark the start, so the reported duration is real
         run: echo "JOB_STARTED_AT=$(date -u +%s)" >> "$GITHUB_ENV"
+
+      # THE CI GATE (2026-12-08; hadoku_site docs/operations/CI_STANDARD.md).
+      # publish.yml runs on push beside Tests, so until now a commit whose
+      # package published was deployed whether or not its tests had passed.
+      # The chain is kept, for the reasons at the top of this file; what
+      # changes is that the chained run deploys only the commit Tests passed.
+      # `sha` is set by publish.yml alone. A manual run leaves it empty and
+      # deploys this ref's head with no gate.
+      #
+      # It asks GitHub for the Tests run on that commit until that run has
+      # answered. Tests' slowest job took 296s in the 14 days to 2026-12-08;
+      # twenty minutes without an answer means Tests never started or is stuck
+      # in the queue, and that fails here, loudly.
+      - name: Wait for Tests on the published commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          if [ -z "$SHA" ]; then
+            echo "manual run: deploying $GITHUB_SHA with no gate"
+            { echo "deploy=true"; echo "sha=$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          deadline=$(( $(date +%s) + 1200 ))
+          while :; do
+            verdict=$(curl -sS --fail-with-body \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$SHA&event=push&per_page=1" \
+              | jq -r '.workflow_runs[0] | if . == null then "none" elif .status != "completed" then "running" else .conclusion end') || verdict=unreadable
+            case "$verdict" in
+              success)
+                echo "Tests passed on $SHA"
+                echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              none | running | unreadable)
+                if [ "$(date +%s)" -ge "$deadline" ]; then
+                  echo "::error::Tests on $SHA gave no verdict in 20 minutes ($verdict); not deployed"
+                  exit 1
+                fi
+                sleep 15 ;;
+              cancelled | skipped)
+                # A newer push took this commit's place in the Tests queue; that
+                # commit's own publish run deploys it.
+                echo "::notice::Tests on $SHA were superseded ($verdict); a newer commit deploys instead"
+                echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              *)
+                # Tests reports its own red. This run did its job by not deploying.
+                echo "::warning::Tests on $SHA ended $verdict; not deployed"
+                echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            esac
+          done
 
       # tenhands is two pm2 services on the prod host: the Flask backend
       # (`tenhands`) and the Temporal worker (`tenhands-temporal`). Both run
@@ -55,18 +125,19 @@ jobs:
       # half-deploy still says which half landed instead of leaving you
       # guessing.
       - name: Ask hadoku_site to redeploy tenhands
+        if: steps.gate.outputs.deploy == 'true'
         uses: WolffM/hadoku-actions/repo-action@v1
         with:
           verb: notify
-          body: '{"event_type":"redeploy_service","client_payload":{"service":"tenhands","sha":"${{ github.sha }}"}}'
+          body: '{"event_type":"redeploy_service","client_payload":{"service":"tenhands","sha":"${{ steps.gate.outputs.sha }}"}}'
           service-key: ${{ secrets.KEY_SERVICE_TENHANDS }}
 
       - name: Ask hadoku_site to redeploy tenhands-temporal
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.gate.outputs.deploy == 'true' }}
         uses: WolffM/hadoku-actions/repo-action@v1
         with:
           verb: notify
-          body: '{"event_type":"redeploy_service","client_payload":{"service":"tenhands-temporal","sha":"${{ github.sha }}"}}'
+          body: '{"event_type":"redeploy_service","client_payload":{"service":"tenhands-temporal","sha":"${{ steps.gate.outputs.sha }}"}}'
           service-key: ${{ secrets.KEY_SERVICE_TENHANDS }}
 
       - name: Report the outcome so a silent failure can't hide
@@ -78,3 +149,4 @@ jobs:
           job-name: tenhands:deploy
           service-key: ${{ secrets.KEY_SERVICE_TENHANDS }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 30
