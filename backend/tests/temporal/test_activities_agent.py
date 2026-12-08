@@ -58,18 +58,24 @@ async def test_wait_and_harvest_heartbeats_during_slow_poll(ev, issue):
     independent of the poll loop; we prove it here by using a poll
     that blocks in the thread pool while we assert the heartbeat
     keeps ticking."""
-    import asyncio as _asyncio
+    import threading as _threading
     from temporal.activities.agent import _wait_and_harvest
 
     heartbeats: list[str] = []
+    ticked = _threading.Event()
 
     def hb(detail: str) -> None:
         heartbeats.append(detail)
+        if len(heartbeats) >= 3:
+            ticked.set()
 
     class SlowAgent(NoopAgent):
         def poll(self, job):
-            import time as _time
-            _time.sleep(0.3)  # sync stall — simulates hung gh call
+            # Sync stall — simulates a hung gh call. It ends when the ticker
+            # has fired three times, not after a fixed sleep: a 0.3s sleep
+            # fitted only two 50ms ticks on a loaded runner (Tests run
+            # 48169085680, 2026-12-08). Five seconds without them is the bug.
+            ticked.wait(timeout=5.0)
             return super().poll(job)
 
     # Shorten the ticker interval so the test doesn't take 30s.
