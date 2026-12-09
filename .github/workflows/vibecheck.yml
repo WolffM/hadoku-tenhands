@@ -79,3 +79,4 @@ jobs:
           job-name: 'tenhands:vibecheck'
           service-key: ${{ secrets.KEY_SERVICE_TENHANDS }}
           started-at: ${{ env.JOB_STARTED_AT }}
+          timeout-minutes: 45
