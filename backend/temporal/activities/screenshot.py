@@ -357,15 +357,14 @@ def _default_upload_asset(
     permalink that renders as an image inline when used in markdown
     `![alt](url)`).
 
-    Implementation note: shells out to `gh` CLI rather than using our
-    generic `run_gh_command` wrapper because the upload endpoint lives
-    on `uploads.github.com` (different host from the regular API), and
-    `gh release upload` handles the host switch + content-type +
+    Implementation note: uploads with `gh release upload` (through
+    `run_gh_command`) rather than `gh api`, because the upload endpoint
+    lives on `uploads.github.com` (different host from the regular API),
+    and `gh release upload` handles the host switch + content-type +
     multipart encoding for us. Writing the PNG bytes to a temp file is
     necessary because gh's release-upload subcommand wants a file path,
     not stdin.
     """
-    import subprocess
     import tempfile
 
     try:
