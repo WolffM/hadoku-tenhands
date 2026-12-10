@@ -447,8 +447,16 @@ async def do_remediation_cycle(
                     ),
                     start_to_close_timeout=_SHORT_ACTIVITY_TIMEOUT,
                 )
-            except Exception:
-                pass
+            except Exception as record_err:
+                # Still loop back to the operator, but neither error may
+                # vanish. An ActivityError's message is generic; the cause
+                # carries what actually failed.
+                workflow.logger.warning(
+                    "submit_upstream_pr (remediation update) failed: %s (cause: %s); "
+                    "recording that transition failed too: %s (cause: %s)",
+                    submission_error, e.__cause__,
+                    record_err, record_err.__cause__,
+                )
             # Loop back to operator inbox
             continue
     await workflow.execute_activity(

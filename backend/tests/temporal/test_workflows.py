@@ -1052,3 +1052,204 @@ async def test_local_remediation_skipped_when_review_clean(issue_input):
 
     assert result.final_state == "merged"
     assert remediation_calls == []
+
+
+@pytest.mark.asyncio
+async def test_remediation_resubmit_failure_logs_when_its_transition_cannot_be_recorded(
+    issue_input, caplog,
+):
+    """After a remediation, the upstream re-submit fails and so does the
+    record_transition that should persist that failure. Neither error may
+    vanish: the workflow logs both, then waits for the operator again (#168)."""
+    import logging
+
+    from temporalio.exceptions import ApplicationError
+
+    _set_all_gates_pass()
+    _FAKE_WATCH_RESULTS.extend([
+        _watch_blocking_review(rid=42, user="grumpy-maintainer"),
+        _watch_merged(),
+    ])
+    submit_calls: list[SubmitInput] = []
+
+    @activity.defn(name="submit_upstream_pr")
+    async def failing_resubmit(inp: SubmitInput) -> dict:
+        submit_calls.append(inp)
+        if len(submit_calls) == 1:
+            return {
+                "ok": True,
+                "pr_url": f"https://github.com/{inp.upstream_slug}/pull/9999",
+                "pr_number": 9999,
+            }
+        raise ApplicationError("upstream said no", non_retryable=True)
+
+    @activity.defn(name="record_transition")
+    async def failing_transition(inp: TransitionInput) -> dict:
+        if "remediation update" in inp.reason:
+            raise ApplicationError("evidence store offline", non_retryable=True)
+        return {"ok": True}
+
+    activities = [a for a in _FAKE_ACTIVITIES
+                  if a.__name__ not in {"fake_submit", "fake_transition"}]
+    activities += [failing_resubmit, failing_transition]
+
+    with caplog.at_level(logging.WARNING, logger="temporalio.workflow"):
+        async with await WorkflowEnvironment.start_time_skipping() as env:
+            async with Worker(
+                env.client,
+                task_queue="test-tq",
+                workflows=[IssueWorkflow, BatchWorkflow],
+                activities=activities,
+            ):
+                handle = await env.client.start_workflow(
+                    IssueWorkflow.run,
+                    issue_input,
+                    id=f"issue-{issue_input.issue_number}-resubmit-fails",
+                    task_queue="test-tq",
+                )
+                # Approve the first signoff and the remediated one; once the
+                # re-submit has failed, abort at the signoff that follows.
+                approvals = 0
+                was_awaiting = False
+                for _ in range(200):
+                    try:
+                        state = await handle.query(IssueWorkflow.current_state)
+                    except Exception:
+                        state = None
+                    if state in ("merged", "aborted", "closed_by_upstream"):
+                        break
+                    if len(submit_calls) >= 2:
+                        await handle.signal("submit_human_decision", "abort")
+                        break
+                    if state == "awaiting_signoff":
+                        if not was_awaiting:
+                            await handle.signal("submit_human_decision", "approve")
+                            approvals += 1
+                            was_awaiting = True
+                    else:
+                        was_awaiting = False
+                    await env.sleep(60)
+
+                result = await handle.result()
+
+    assert len(submit_calls) == 2
+    assert result.final_state == "aborted"
+    assert "submission failure" in result.abort_reason
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        "upstream said no" in m and "evidence store offline" in m for m in warnings
+    ), warnings
+
+
+@pytest.mark.asyncio
+async def test_initial_submit_failure_logs_when_its_transition_cannot_be_recorded(
+    issue_input, caplog,
+):
+    """The first upstream submit fails and so does the record_transition
+    that should persist it. The workflow logs both causes and loops back to
+    the operator, who aborts (the sibling of #168 in issue_workflow.py)."""
+    import logging
+
+    from temporalio.exceptions import ApplicationError
+
+    _set_all_gates_pass()
+    submit_calls: list[SubmitInput] = []
+
+    @activity.defn(name="submit_upstream_pr")
+    async def failing_submit(inp: SubmitInput) -> dict:
+        submit_calls.append(inp)
+        raise ApplicationError("upstream said no", non_retryable=True)
+
+    @activity.defn(name="record_transition")
+    async def failing_transition(inp: TransitionInput) -> dict:
+        if inp.reason.startswith("submit_upstream_pr failed"):
+            raise ApplicationError("evidence store offline", non_retryable=True)
+        return {"ok": True}
+
+    activities = [a for a in _FAKE_ACTIVITIES
+                  if a.__name__ not in {"fake_submit", "fake_transition"}]
+    activities += [failing_submit, failing_transition]
+
+    with caplog.at_level(logging.WARNING, logger="temporalio.workflow"):
+        async with await WorkflowEnvironment.start_time_skipping() as env:
+            async with Worker(
+                env.client,
+                task_queue="test-tq",
+                workflows=[IssueWorkflow, BatchWorkflow],
+                activities=activities,
+            ):
+                handle = await env.client.start_workflow(
+                    IssueWorkflow.run,
+                    issue_input,
+                    id=f"issue-{issue_input.issue_number}-submit-fails",
+                    task_queue="test-tq",
+                )
+                for _ in range(200):
+                    try:
+                        state = await handle.query(IssueWorkflow.current_state)
+                    except Exception:
+                        state = None
+                    if state == "aborted":
+                        break
+                    if state == "awaiting_signoff":
+                        decision = "abort" if submit_calls else "approve"
+                        await handle.signal("submit_human_decision", decision)
+                        if decision == "abort":
+                            break
+                        # Let the submit run before looking again.
+                        while not submit_calls:
+                            await env.sleep(60)
+                        continue
+                    await env.sleep(60)
+
+                result = await handle.result()
+
+    assert len(submit_calls) == 1
+    assert result.final_state == "aborted"
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        "upstream said no" in m and "evidence store offline" in m for m in warnings
+    ), warnings
+
+
+@pytest.mark.asyncio
+async def test_unrecorded_abort_is_logged(issue_input, caplog):
+    """A gate failure aborts the run; if the `→ aborted` transition cannot be
+    written, the abort still returns, and the lost write is logged."""
+    import logging
+
+    from temporalio.exceptions import ApplicationError
+
+    _set_all_gates_pass()
+    _FAKE_GATE_RESULTS["fixed"] = [_gate_fail("diff_non_empty", "diff is empty")]
+
+    @activity.defn(name="record_transition")
+    async def failing_abort_transition(inp: TransitionInput) -> dict:
+        if inp.to_state == "aborted":
+            raise ApplicationError("evidence store offline", non_retryable=True)
+        return {"ok": True}
+
+    activities = [a for a in _FAKE_ACTIVITIES if a.__name__ != "fake_transition"]
+    activities += [failing_abort_transition]
+
+    with caplog.at_level(logging.WARNING, logger="temporalio.workflow"):
+        async with await WorkflowEnvironment.start_time_skipping() as env:
+            async with Worker(
+                env.client,
+                task_queue="test-tq",
+                workflows=[IssueWorkflow, BatchWorkflow],
+                activities=activities,
+            ):
+                result = await env.client.execute_workflow(
+                    IssueWorkflow.run,
+                    issue_input,
+                    id=f"issue-{issue_input.issue_number}-abort-unrecorded",
+                    task_queue="test-tq",
+                )
+
+    assert result.final_state == "aborted"
+    assert "diff_non_empty" in result.abort_reason
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        "diff_non_empty" in m and "evidence store offline" in m for m in warnings
+    ), warnings

@@ -511,8 +511,16 @@ class IssueWorkflow:
                             ),
                             start_to_close_timeout=_SHORT_ACTIVITY_TIMEOUT,
                         )
-                    except Exception:
-                        pass  # Don't mask the real failure with a logging issue
+                    except Exception as record_err:
+                        # Don't mask the real failure with a logging issue,
+                        # and don't lose either one. An ActivityError's
+                        # message is generic; the cause says what failed.
+                        workflow.logger.warning(
+                            "submit_upstream_pr failed: %s (cause: %s); "
+                            "recording that transition failed too: %s (cause: %s)",
+                            submission_error, e.__cause__,
+                            record_err, record_err.__cause__,
+                        )
                     # loop back to operator inbox
                     continue
 
@@ -597,8 +605,11 @@ class IssueWorkflow:
                 start_to_close_timeout=_SHORT_ACTIVITY_TIMEOUT,
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
-        except Exception:
-            pass
+        except Exception as e:
+            workflow.logger.warning(
+                "abort at %s not recorded to transitions (%s): %s (cause: %s)",
+                from_state, reason, e, e.__cause__,
+            )
 
     # ── helpers ───────────────────────────────────────────────────────────
 
