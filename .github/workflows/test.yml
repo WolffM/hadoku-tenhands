@@ -99,6 +99,15 @@ jobs:
             -r backend/requirements.txt \
             -r backend/requirements-dev.txt
 
+      # `playwright` is a range in requirements.txt, so a fresh venv takes the
+      # newest release, and each release pins its own chromium build. Without
+      # this step a release whose build is not yet in ~/.cache/ms-playwright
+      # turns test_render_end_to_end_produces_real_png into a skip (1.66.0,
+      # 2026-12-10). Same flags, and same reason for no --with-deps, as the
+      # frontend e2e job's "Install the browser".
+      - name: Install the browser
+        run: .venv-ci/bin/python -m playwright install chromium
+
       - name: Run tests
         id: tests
         working-directory: backend
