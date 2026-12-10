@@ -16,10 +16,13 @@ bug→gate mapping from the jade-hare retro.
 from __future__ import annotations
 
 import contextlib
+import logging
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Literal
+
+logger = logging.getLogger(__name__)
 
 # ── Types ─────────────────────────────────────────────────────────────────
 
@@ -182,12 +185,13 @@ def _write_gate_decision(evidence: Any, result: GateResult) -> None:
         "evidence_data": result.evidence_data,
         "at": datetime.now(timezone.utc).isoformat(),
     }
+    rel = f"gate_decisions/{result.name}.json"
     try:
-        write_json(f"gate_decisions/{result.name}.json", payload)
-    except Exception:
-        # Telemetry must never block. Swallow so an evidence-store hiccup
-        # doesn't take down the gate runner.
-        pass
+        write_json(rel, payload)
+    except Exception as e:
+        # Telemetry must never block: log it, so an evidence-store hiccup
+        # neither takes down the gate runner nor vanishes.
+        logger.warning("gate decision not recorded to %s: %s", rel, e)
 
 
 def registry_snapshot(

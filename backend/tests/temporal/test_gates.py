@@ -959,3 +959,24 @@ class TestUniformGateDecisionTelemetry:
             second = ev.read_json("gate_decisions/cycles.json")
             assert second["verdict"] == "pass"
             assert second["reason"] == "retry ok"
+
+
+def test_write_gate_decision_logs_a_failed_write_and_does_not_raise(caplog):
+    """A failed gate_decisions/*.json write must not block the gate runner,
+    and must not vanish either: it is logged with the path and error (#159)."""
+    import logging
+
+    from temporal.gates import GateResult, _write_gate_decision
+
+    class BrokenStore:
+        def write_json(self, rel, data):
+            raise OSError("read-only file system")
+
+    with caplog.at_level(logging.WARNING, logger="temporal.gates"):
+        _write_gate_decision(BrokenStore(), GateResult(name="relevance", verdict="pass"))
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        "gate_decisions/relevance.json" in m and "read-only file system" in m
+        for m in warnings
+    ), warnings
