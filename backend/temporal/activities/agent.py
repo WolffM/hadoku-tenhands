@@ -226,8 +226,13 @@ def _download_agent_files(
                 # Use just the filename, not the full path from the repo
                 filename = filepath.rsplit("/", 1)[-1]
                 evidence.write_text(f"{evidence_subdir}/{filename}", content_call["output"])
-        except Exception:
-            continue  # best-effort
+        except Exception as e:
+            # Best-effort: one unreadable file must not cost the others.
+            logger.warning(
+                "evidence download skipped %s (into %s): %s",
+                filepath, evidence_subdir, e, exc_info=True,
+            )
+            continue
 
 
 _HEARTBEAT_INTERVAL_S = 30.0

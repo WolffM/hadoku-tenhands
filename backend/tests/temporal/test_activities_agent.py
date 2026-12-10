@@ -402,3 +402,45 @@ async def test_request_remediation_appends_review_comments_to_brief(ev, issue):
 
     assert "fix this" in captured_briefs[0]
     assert ev.exists("08-remediated/diff.patch")
+
+
+def test_download_agent_files_logs_a_failed_evidence_write(ev, issue, monkeypatch, caplog):
+    """A touched file whose evidence write fails is skipped, the rest are
+    still downloaded, and the skip is logged with the file's path (#154)."""
+    import logging
+
+    import services.github_api as github_api
+    from temporal.activities.agent import _download_agent_files
+    from temporal.agents import AgentResult
+
+    def fake_gh(args, *a, **kw):
+        if args[1].endswith("/pulls/7"):
+            return {"success": True, "output": "agent-branch\n"}
+        return {"success": True, "output": f"content of {args[1]}"}
+
+    monkeypatch.setattr(github_api, "run_gh_command", fake_gh)
+
+    real_write_text = ev.write_text
+
+    def flaky_write_text(rel, text):
+        if rel.endswith("/broken.py"):
+            raise OSError("disk full")
+        real_write_text(rel, text)
+
+    monkeypatch.setattr(ev, "write_text", flaky_write_text)
+
+    result = AgentResult(
+        commit_shas=["abc"],
+        diff_text="diff",
+        files_touched=["src/broken.py", "src/ok.py"],
+        agent_log="",
+        exit_reason="success",
+        pr_url="https://github.com/WolffM/markitdown/pull/7",
+    )
+    with caplog.at_level(logging.WARNING, logger="temporal.activities.agent"):
+        _download_agent_files(NoopAgent(), issue, result, "05-fixed", ev)
+
+    assert ev.exists("05-fixed/ok.py")
+    assert not ev.exists("05-fixed/broken.py")
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("src/broken.py" in m and "disk full" in m for m in warnings), warnings
