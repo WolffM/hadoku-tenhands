@@ -59,7 +59,10 @@ def _discover_pr_url(evidence) -> str | None:
             continue
         try:
             data = evidence.read_json(rel)
-        except Exception:
+        except Exception as e:
+            # An unreadable newer result falls through to an older stage's
+            # PR URL; say so, or the older URL looks like the right one.
+            logger.warning("unreadable %s while discovering the PR URL: %s", rel, e)
             continue
         if isinstance(data, dict) and data.get("pr_url"):
             return data["pr_url"]

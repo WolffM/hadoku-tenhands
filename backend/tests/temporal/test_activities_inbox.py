@@ -87,3 +87,21 @@ def test_enqueue_for_human_review_swallows_notify_errors(ev):
     )
     assert result["ok"] is True
     assert ev.exists("awaiting/inbox_entry.json")
+
+
+def test_discover_pr_url_logs_a_corrupt_agent_result(ev, caplog):
+    """A corrupt newer agent_result.json falls through to an older stage's
+    PR URL, and the corrupt file is logged by path rather than skipped
+    silently (#156)."""
+    import logging
+
+    from temporal.activities.inbox import _discover_pr_url
+
+    ev.write_text("08-remediated/agent_result.json", "{not json")
+    ev.write_json("05-fixed/agent_result.json", {"pr_url": "https://github.com/o/r/pull/5"})
+
+    with caplog.at_level(logging.WARNING, logger="temporal.activities.inbox"):
+        assert _discover_pr_url(ev) == "https://github.com/o/r/pull/5"
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("08-remediated/agent_result.json" in m for m in warnings), warnings
