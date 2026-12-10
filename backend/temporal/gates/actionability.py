@@ -28,7 +28,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
