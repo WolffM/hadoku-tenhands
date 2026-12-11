@@ -49,8 +49,8 @@ importers:
         specifier: 1.4.8
         version: 1.4.8
       '@wolffm/task-ui-components':
-        specifier: 4.23.58
-        version: 4.23.58(@wolffm/themes@5.14.28(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 4.23.59
+        version: 4.23.59(@wolffm/themes@5.14.28(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@wolffm/themes':
         specifier: 5.14.28
         version: 5.14.28(react@19.2.8)
@@ -525,8 +525,8 @@ packages:
       react: ^18.0.0 || ^19.0.0
       zod: ^4.0.0
 
-  '@wolffm/task-ui-components@4.23.58':
-    resolution: {integrity: sha512-GC2hL0/dqjRHLDb9yENtTrpCgAFsiT+N8uxrTGJxzH0f3M6Nbezyeo2JZ1qehYx9lR3bv/5Og6GQMZancKDy4g==, tarball: https://npm.pkg.github.com/download/@wolffm/task-ui-components/4.23.58/fad460d31b3ebe4fbcc3e7cbde3c9ddd3bd247dd}
+  '@wolffm/task-ui-components@4.23.59':
+    resolution: {integrity: sha512-KXE8cug/m0xIz8i4+9z3dfPPT+A2UTJVQayyKvTDC7hc/TIaofgnZeEITzMprjFQELpt3OZxFQ5jY7i4IL3LZg==, tarball: https://npm.pkg.github.com/download/@wolffm/task-ui-components/4.23.59/ab9ed5b07bc3ee74fd4998e8fba4dbe85378e3a9}
     peerDependencies:
       '@wolffm/themes': '*'
       react: ^18.0.0 || ^19.0.0
@@ -1854,7 +1854,7 @@ snapshots:
       react: 19.2.8
       zod: 4.6.7
 
-  '@wolffm/task-ui-components@4.23.58(@wolffm/themes@5.14.28(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@wolffm/task-ui-components@4.23.59(@wolffm/themes@5.14.28(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@wolffm/themes': 5.14.28(react@19.2.8)
       react: 19.2.8
