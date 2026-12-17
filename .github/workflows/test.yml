@@ -110,6 +110,8 @@ jobs:
 
       - name: Run tests
         id: tests
+        # The gated report step below fails the job in this step's place.
+        continue-on-error: true
         working-directory: backend
         # Everything except the real-CLI judge test, which runs in
         # `judge-integration` below. That test spends the Claude account's
@@ -123,8 +125,14 @@ jobs:
         run: ../.venv-ci/bin/python -m pytest tests/ -q --deselect tests/temporal/test_judge.py::test_score_integration_real_cli --junitxml="$RUNNER_TEMP/pytest-backend.xml"
 
       # Every test, red runs too, into the fleet test store (hadoku_site
-      # docs/planning/unified-test-reporting-2026-11-23.md). Advisory: it never
-      # fails the job.
+      # docs/planning/unified-test-reporting-2026-11-23.md). With `gate` it is
+      # also the job's verdict on the test step above, which continues on error
+      # (burn-in, hadoku_site#720, docs/planning/test-burn-in-2026-12-03.md
+      # there): a red test step fails the job here unless the store cleared the
+      # run, which it does only on main, when every failure is of a test still
+      # in burn-in (new, or flaky on main), every report was read and no test
+      # is missing since the suite's previous main run. With no answer from the
+      # store it fails, and a green test step passes without asking.
       - name: Report the backend tests
         if: always() && steps.tests.outcome != 'skipped'
         uses: WolffM/hadoku-actions/report-tests@v1
@@ -133,6 +141,8 @@ jobs:
           kind: unit
           reports: pytest ${{ runner.temp }}/pytest-backend.xml
           key: ${{ secrets.KEY_SERVICE_TENHANDS }}
+          gate: 'true'
+          outcomes: ${{ steps.tests.outcome }} ${{ runner.temp }}/pytest-backend.xml
 
   judge-integration:
     name: judge integration (real claude CLI)
@@ -185,6 +195,8 @@ jobs:
 
       - name: Run the real-CLI judge test
         id: judge
+        # The gated report step below fails the job in this step's place.
+        continue-on-error: true
         working-directory: backend
         env:
           # tenhands holds no Claude token: the judge leases the active
@@ -202,8 +214,14 @@ jobs:
         run: ../.venv-ci/bin/python -m pytest tests/temporal/test_judge.py::test_score_integration_real_cli -q -rs --junitxml="$RUNNER_TEMP/pytest-judge.xml"
 
       # Every test, red runs too, into the fleet test store (hadoku_site
-      # docs/planning/unified-test-reporting-2026-11-23.md). Advisory: it never
-      # fails the job.
+      # docs/planning/unified-test-reporting-2026-11-23.md). With `gate` it is
+      # also the job's verdict on the test step above, which continues on error
+      # (burn-in, hadoku_site#720, docs/planning/test-burn-in-2026-12-03.md
+      # there): a red test step fails the job here unless the store cleared the
+      # run, which it does only on main, when every failure is of a test still
+      # in burn-in (new, or flaky on main), every report was read and no test
+      # is missing since the suite's previous main run. With no answer from the
+      # store it fails, and a green test step passes without asking.
       - name: Report the judge integration test
         if: always() && steps.judge.outcome != 'skipped'
         uses: WolffM/hadoku-actions/report-tests@v1
@@ -212,6 +230,8 @@ jobs:
           kind: unit
           reports: pytest ${{ runner.temp }}/pytest-judge.xml
           key: ${{ secrets.KEY_SERVICE_TENHANDS }}
+          gate: 'true'
+          outcomes: ${{ steps.judge.outcome }} ${{ runner.temp }}/pytest-judge.xml
 
   frontend:
     name: frontend lint + typecheck
@@ -291,12 +311,21 @@ jobs:
       # here in the cheap job rather than alongside the e2e suite.
       - name: Unit tests
         id: unit
+        # The gated report step below fails the job in this step's place, so
+        # a red run still stops before Lint.
+        continue-on-error: true
         working-directory: frontend
         run: pnpm run test:unit
 
       # Every test, red runs too, into the fleet test store (hadoku_site
-      # docs/planning/unified-test-reporting-2026-11-23.md). Advisory: it never
-      # fails the job.
+      # docs/planning/unified-test-reporting-2026-11-23.md). With `gate` it is
+      # also the job's verdict on the test step above, which continues on error
+      # (burn-in, hadoku_site#720, docs/planning/test-burn-in-2026-12-03.md
+      # there): a red test step fails the job here unless the store cleared the
+      # run, which it does only on main, when every failure is of a test still
+      # in burn-in (new, or flaky on main), every report was read and no test
+      # is missing since the suite's previous main run. With no answer from the
+      # store it fails, and a green test step passes without asking.
       - name: Report the frontend unit tests
         if: always() && steps.unit.outcome != 'skipped'
         uses: WolffM/hadoku-actions/report-tests@v1
@@ -305,6 +334,8 @@ jobs:
           kind: unit
           reports: playwright frontend/reports/playwright-unit.json
           key: ${{ secrets.KEY_SERVICE_TENHANDS }}
+          gate: 'true'
+          outcomes: ${{ steps.unit.outcome }} frontend/reports/playwright-unit.json
 
       # `lint` is eslint followed by lint:icons (the @wolffm/themes icon gate).
       - name: Lint
@@ -402,12 +433,20 @@ jobs:
       # than adopting a stray one, and pins workers to 1.
       - name: Run the local e2e project
         id: e2e
+        # The gated report step below fails the job in this step's place.
+        continue-on-error: true
         working-directory: frontend
         run: pnpm exec playwright test --project=local
 
       # Every test, red runs too, into the fleet test store (hadoku_site
-      # docs/planning/unified-test-reporting-2026-11-23.md). Advisory: it never
-      # fails the job.
+      # docs/planning/unified-test-reporting-2026-11-23.md). With `gate` it is
+      # also the job's verdict on the test step above, which continues on error
+      # (burn-in, hadoku_site#720, docs/planning/test-burn-in-2026-12-03.md
+      # there): a red test step fails the job here unless the store cleared the
+      # run, which it does only on main, when every failure is of a test still
+      # in burn-in (new, or flaky on main), every report was read and no test
+      # is missing since the suite's previous main run. With no answer from the
+      # store it fails, and a green test step passes without asking.
       - name: Report the e2e tests
         if: always() && steps.e2e.outcome != 'skipped'
         uses: WolffM/hadoku-actions/report-tests@v1
@@ -416,9 +455,13 @@ jobs:
           kind: e2e
           reports: playwright frontend/reports/playwright-e2e.json
           key: ${{ secrets.KEY_SERVICE_TENHANDS }}
+          gate: 'true'
+          outcomes: ${{ steps.e2e.outcome }} frontend/reports/playwright-e2e.json
 
+      # A red run the gate cleared keeps its report too: it is a test someone
+      # still has to fix.
       - name: Upload the report when it fails
-        if: failure()
+        if: failure() || steps.e2e.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
@@ -462,7 +505,8 @@ jobs:
       # Every test, red runs too, into the fleet test store (hadoku_site
       # docs/planning/unified-test-reporting-2026-11-23.md). Advisory: it never
       # fails the job. A fork PR has no secrets: the key is empty and the
-      # document is printed but not posted.
+      # document is printed but not posted. Not gated for the same reason: the
+      # store gives no verdict without a key, and it clears only main runs.
       - name: Report the backend tests (fork)
         if: always() && steps.tests.outcome != 'skipped'
         uses: WolffM/hadoku-actions/report-tests@v1

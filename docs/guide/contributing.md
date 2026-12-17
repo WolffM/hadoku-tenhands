@@ -123,7 +123,16 @@ the fleet's test store. Each job is its own suite: `backend`,
 `judge-integration`, `frontend-unit`, `e2e`, and `backend-fork` for an outside
 author's PR. pytest
 writes JUnit XML for it and both Playwright configs write a JSON report to
-`frontend/reports/`. A separate static-analysis workflow (VibeCheck) and the
+`frontend/reports/`.
+
+That step is also each job's verdict on its tests (all but `backend-fork`,
+which has no key to ask the store with). A test is in **burn-in** until it has
+passed five runs in a row, and goes back into it when it turns flaky on
+`main`. A red run on `main` passes when every failure in it is of a test in
+burn-in, every report was read and no test is missing since the suite's
+previous `main` run. The run summary names each such test, which is still
+owed a fix. Any other red fails the job as before, and so does every red on a
+PR. A separate static-analysis workflow (VibeCheck) and the
 `taskauto.yml` runner round out the gates.
 
 ## How it ships
