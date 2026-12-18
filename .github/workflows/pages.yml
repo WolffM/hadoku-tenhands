@@ -77,7 +77,7 @@ jobs:
         working-directory: frontend
         run: cp dist-demo/demo.html dist-demo/index.html
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: frontend/dist-demo
 
@@ -93,7 +93,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   # The two jobs above run on GitHub-hosted runners, which cannot report:
   # Cloudflare challenges every request from one to hadoku.me, and no key
