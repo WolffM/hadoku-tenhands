@@ -40,14 +40,56 @@ from temporal.judge import score, JudgeUnreachable, JudgeParseError  # noqa: E40
 
 # Reuse the smoke driver's helpers — they're identical to what we need here.
 import smoke_actionability as smoke  # noqa: E402
+from json_io import read_json  # noqa: E402
 
 
 OUTPUT_DIR = REPO_ROOT / "scripts" / "backfill_output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def collect_cohort() -> list[dict]:
-    """Enumerate the 54-issue calibration cohort from outcome snapshots."""
+def _read_obj(path: Path, skipped: list[str]) -> dict | None:
+    """A JSON object from `path`, or None with the reason recorded in `skipped`."""
+    data = read_json(path, skipped)
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        reason = f"{path}: expected a JSON object, got {type(data).__name__}"
+        print(f"  skipped {reason}", file=sys.stderr)
+        skipped.append(reason)
+        return None
+    return data
+
+
+def _derive_target(iid: str, issue_obj: dict) -> tuple[str | None, int | None]:
+    """(owner/repo, issue number) from the brief, falling back to the dir name."""
+    slug = None
+    num = issue_obj.get("number")
+    # Prefer explicit fields, derive otherwise
+    if issue_obj.get("repo_full"):
+        slug = issue_obj["repo_full"]
+    elif issue_obj.get("html_url"):
+        parts = issue_obj["html_url"].replace("https://github.com/", "").split("/")
+        if len(parts) >= 2:
+            slug = f"{parts[0]}/{parts[1]}"
+    if not slug and "-" in iid:
+        slug = iid.rsplit("-", 1)[0].replace("__", "/")
+    if not num and "-" in iid:
+        tail = iid.rsplit("-", 1)[1]
+        if tail.isdigit():
+            num = int(tail)
+    return slug, num
+
+
+def collect_cohort(skipped: list[str] | None = None) -> list[dict]:
+    """Enumerate the 54-issue calibration cohort from outcome snapshots.
+
+    An issue whose judge, outcome or brief file cannot be read, or whose
+    target cannot be derived, is left out; an unreadable override file is
+    dropped but its issue kept. Each reason is appended to `skipped`, so the
+    caller can say what the cohort is missing.
+    """
+    if skipped is None:
+        skipped = []
     state_root = REPO_ROOT / "state"
     cohort: list[dict] = []
     for batch in sorted(state_root.iterdir()):
@@ -61,48 +103,33 @@ def collect_cohort() -> list[dict]:
             brief_p = iss / "01-eligible" / "issue_brief.json"
             if not (outcomes_p.exists() and judge_p.exists() and brief_p.exists()):
                 continue
-            try:
-                jverdict = json.loads(judge_p.read_text()).get("verdict")
-                ostate = json.loads(outcomes_p.read_text()).get("state")
-            except Exception:
+            judge = _read_obj(judge_p, skipped)
+            outcome = _read_obj(outcomes_p, skipped)
+            if judge is None or outcome is None:
                 continue
+            jverdict = judge.get("verdict")
+            ostate = outcome.get("state")
             if jverdict not in ("pass", "defer"):
                 continue
             if ostate not in ("not_submitted", "aborted_by_operator"):
                 continue
-            try:
-                brief = json.loads(brief_p.read_text())
-                issue_obj = brief.get("issue", {})
-                iid = iss.name
-                slug = None
-                num = issue_obj.get("number")
-                # Prefer explicit fields, derive otherwise
-                if issue_obj.get("repo_full"):
-                    slug = issue_obj["repo_full"]
-                elif issue_obj.get("html_url"):
-                    url = issue_obj["html_url"]
-                    parts = url.replace("https://github.com/", "").split("/")
-                    if len(parts) >= 2:
-                        slug = f"{parts[0]}/{parts[1]}"
-                if not slug and "-" in iid:
-                    slug = iid.rsplit("-", 1)[0].replace("__", "/")
-                if not num and "-" in iid:
-                    try:
-                        num = int(iid.rsplit("-", 1)[1])
-                    except ValueError:
-                        pass
-                if not slug or not num:
-                    continue
-            except Exception:
+            brief = _read_obj(brief_p, skipped)
+            if brief is None:
+                continue
+            iid = iss.name
+            issue_obj = brief.get("issue")
+            slug, num = _derive_target(iid, issue_obj if isinstance(issue_obj, dict) else {})
+            if not slug or not num:
+                reason = f"{iss}: no repo/number in the brief or the dir name"
+                print(f"  skipped {reason}", file=sys.stderr)
+                skipped.append(reason)
                 continue
             # Read operator decision reason (structured if M0.2 present, else free text)
             override_p = iss / "awaiting" / "override_decision.json"
             override = None
             if override_p.exists():
-                try:
-                    override = json.loads(override_p.read_text())
-                except Exception:
-                    pass
+                # Unreadable: reported in `skipped`, issue kept without it.
+                override = _read_obj(override_p, skipped)
             cohort.append({
                 "batch": batch.name,
                 "issue_id": iid,
@@ -110,7 +137,7 @@ def collect_cohort() -> list[dict]:
                 "number": num,
                 "outcome_state": ostate,
                 "judge_verdict": jverdict,
-                "judge_score": json.loads(judge_p.read_text()).get("score"),
+                "judge_score": judge.get("score"),
                 "operator_override": override,
             })
     return cohort
@@ -199,8 +226,11 @@ def main(argv: list[str]) -> int:
     rubric_path = REPO_ROOT / "backend" / "temporal" / "rubrics" / "actionability_v1.md"
     rubric = rubric_path.read_text(encoding="utf-8")
 
-    cohort = collect_cohort()
+    skipped: list[str] = []
+    cohort = collect_cohort(skipped)
     print(f"Cohort: {len(cohort)} issues")
+    if skipped:
+        print(f"  !! {len(skipped)} unreadable file(s) or underivable issue(s) skipped (listed on stderr above)")
     print(f"  by outcome: {Counter(c['outcome_state'] for c in cohort)}")
     print(f"  by judge verdict: {Counter(c['judge_verdict'] for c in cohort)}")
 

@@ -60,18 +60,38 @@ FORK_SLUG, ORIGIN_SLUG = derive_slugs(ev_assign)
 # ---------------------------------------------------------------------------
 # Fetch SA job-level details + annotations from GitHub Actions API
 # ---------------------------------------------------------------------------
+GH_FAILURES = []
+
+
 def _gh_json(args):
-    """Run gh command and return parsed JSON, or None on failure."""
+    """Run gh command and return parsed JSON, or None if it printed nothing.
+
+    A failed call (gh missing, timeout, non-zero exit, unparseable output) is
+    printed and recorded in GH_FAILURES, so a report built while gh was logged
+    out says so instead of showing the missing SA details as empty.
+    """
+    cmd = " ".join(["gh"] + args)
     try:
         r = subprocess.run(
             ["gh"] + args,
             capture_output=True, text=True, timeout=30,
         )
-        if r.returncode == 0 and r.stdout.strip():
-            return json.loads(r.stdout)
-    except Exception:
-        pass
-    return None
+    except (OSError, subprocess.TimeoutExpired) as e:
+        GH_FAILURES.append(f"{cmd}: {type(e).__name__}: {e}")
+        print(f"  !! {GH_FAILURES[-1]}", file=sys.stderr)
+        return None
+    if r.returncode != 0:
+        GH_FAILURES.append(f"{cmd}: exit {r.returncode}: {r.stderr.strip()[:300]}")
+        print(f"  !! {GH_FAILURES[-1]}", file=sys.stderr)
+        return None
+    if not r.stdout.strip():
+        return None
+    try:
+        return json.loads(r.stdout)
+    except ValueError as e:
+        GH_FAILURES.append(f"{cmd}: unparseable output: {e}")
+        print(f"  !! {GH_FAILURES[-1]}", file=sys.stderr)
+        return None
 
 
 def fetch_sa_details(run_id):
@@ -133,6 +153,9 @@ if needs_fetch:
         if sa_cache.get(rid):
             entry["static_analysis"]["jobs"] = sa_cache[rid]["jobs"]
             entry["static_analysis"]["total_annotations"] = sa_cache[rid]["total_annotations"]
+    if GH_FAILURES:
+        print(f"  !! {len(GH_FAILURES)} gh call(s) failed — SA details for those runs are "
+              "missing from this report, not empty (each listed above)")
 else:
     print("All entries already have SA job details — skipping API fetch.")
 

@@ -17,13 +17,13 @@ import html
 import json
 import sys
 from collections import defaultdict
-from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import smoke_actionability as smoke  # noqa: E402
+from json_io import loads, read_json  # noqa: E402
 
 BACKFILL_DIR = REPO_ROOT / "scripts" / "backfill_output"
 
@@ -230,10 +230,7 @@ def _operator_context(slug: str, number: int) -> dict:
         ctx["batch_id"] = batch.name
         override_p = candidate / "awaiting" / "override_decision.json"
         if override_p.exists():
-            try:
-                ctx["override"] = json.loads(override_p.read_text())
-            except Exception:
-                pass
+            ctx["override"] = read_json(override_p)
         transitions_p = candidate / "transitions.jsonl"
         if transitions_p.exists():
             last_line = None
@@ -241,16 +238,10 @@ def _operator_context(slug: str, number: int) -> dict:
                 if raw.strip():
                     last_line = raw
             if last_line:
-                try:
-                    ctx["last_transition"] = json.loads(last_line)
-                except Exception:
-                    pass
+                ctx["last_transition"] = loads(last_line, f"{transitions_p} (last line)")
         outcomes_p = candidate / "outcomes" / "upstream_state.json"
         if outcomes_p.exists():
-            try:
-                ctx["outcome"] = json.loads(outcomes_p.read_text())
-            except Exception:
-                pass
+            ctx["outcome"] = read_json(outcomes_p)
         # submission_judge — the judge that scored the AGENT'S PR at end
         # of pipeline. Distinct from actionability rubric (which judges
         # the ISSUE). Surfaced so operator can compare the two judges
@@ -258,10 +249,7 @@ def _operator_context(slug: str, number: int) -> dict:
         # submission_judge said "is the resulting PR shippable?".
         sj_p = candidate / "09-submittable" / "submission_judge.json"
         if sj_p.exists():
-            try:
-                ctx["submission_judge"] = json.loads(sj_p.read_text())
-            except Exception:
-                pass
+            ctx["submission_judge"] = read_json(sj_p)
         break
     return ctx
 
@@ -371,7 +359,7 @@ def render_issue_html(slug: str, number: int, anchor: str) -> tuple[str, dict]:
             parts.append(f'<div class="reasoning">{_h(reasoning)}</div>')
         evidence = backfill.get("rubric_evidence") or []
         if evidence:
-            parts.append(f'<ul class="evidence">')
+            parts.append('<ul class="evidence">')
             for e in evidence:
                 sev = e.get("severity", "?")
                 direction = e.get("direction", "?")
@@ -561,12 +549,12 @@ def render_full_page(targets: list[tuple[str, int]]) -> str:
 def _collect_targets(filt: str | None) -> list[tuple[str, int]]:
     targets: list[tuple[str, int]] = []
     seen = set()
+    skipped: list[str] = []
     for f in sorted(BACKFILL_DIR.glob("*.json")):
         if f.name == "_summary.json":
             continue
-        try:
-            d = json.loads(f.read_text())
-        except Exception:
+        d = read_json(f, skipped)
+        if not isinstance(d, dict):
             continue
         if filt and d.get("agreement") != filt:
             continue
@@ -575,6 +563,8 @@ def _collect_targets(filt: str | None) -> list[tuple[str, int]]:
         if slug and num and (slug, int(num)) not in seen:
             seen.add((slug, int(num)))
             targets.append((slug, int(num)))
+    if skipped:
+        print(f"  !! {len(skipped)} backfill result(s) unreadable, left out (listed above)", file=sys.stderr)
     return targets
 
 

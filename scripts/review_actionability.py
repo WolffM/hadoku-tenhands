@@ -29,6 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import smoke_actionability as smoke  # noqa: E402
+from json_io import loads, read_json  # noqa: E402
 
 BACKFILL_DIR = REPO_ROOT / "scripts" / "backfill_output"
 REVIEWS_DIR = BACKFILL_DIR / "reviews"
@@ -61,10 +62,7 @@ def _operator_context(slug: str, number: int) -> dict:
         ctx["batch_id"] = batch.name
         override_p = candidate / "awaiting" / "override_decision.json"
         if override_p.exists():
-            try:
-                ctx["override"] = json.loads(override_p.read_text())
-            except Exception:
-                pass
+            ctx["override"] = read_json(override_p)
         transitions_p = candidate / "transitions.jsonl"
         if transitions_p.exists():
             last_line = None
@@ -72,16 +70,10 @@ def _operator_context(slug: str, number: int) -> dict:
                 if raw.strip():
                     last_line = raw
             if last_line:
-                try:
-                    ctx["last_transition"] = json.loads(last_line)
-                except Exception:
-                    pass
+                ctx["last_transition"] = loads(last_line, f"{transitions_p} (last line)")
         outcomes_p = candidate / "outcomes" / "upstream_state.json"
         if outcomes_p.exists():
-            try:
-                ctx["outcome"] = json.loads(outcomes_p.read_text())
-            except Exception:
-                pass
+            ctx["outcome"] = read_json(outcomes_p)
         break  # first match is enough
     return ctx
 
@@ -223,12 +215,12 @@ def render_markdown(slug: str, number: int) -> str:
 def _collect_backfill_targets(filt: str | None) -> list[tuple[str, int]]:
     """Walk backfill_output/ and return (slug, number) pairs matching filter."""
     targets: list[tuple[str, int]] = []
+    skipped: list[str] = []
     for f in sorted(BACKFILL_DIR.glob("*.json")):
         if f.name == "_summary.json":
             continue
-        try:
-            d = json.loads(f.read_text())
-        except Exception:
+        d = read_json(f, skipped)
+        if not isinstance(d, dict):
             continue
         if filt and d.get("agreement") != filt:
             continue
@@ -236,6 +228,8 @@ def _collect_backfill_targets(filt: str | None) -> list[tuple[str, int]]:
         num = d.get("number")
         if slug and num:
             targets.append((slug, int(num)))
+    if skipped:
+        print(f"  !! {len(skipped)} backfill result(s) unreadable, left out (listed above)", file=sys.stderr)
     # Dedupe (an issue can be in multiple batches)
     seen = set()
     deduped: list[tuple[str, int]] = []

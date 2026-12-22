@@ -56,21 +56,27 @@ def do_login():
         page.goto("https://github.com/login", wait_until="networkidle", timeout=30000)
 
         log.info("Waiting for login... (close browser when done)")
-        try:
-            while True:
-                time.sleep(2)
-                url = page.url
-                if "login" not in url and "session" not in url:
-                    log.info("Logged in! Current URL: %s", url)
-                    break
-        except Exception:
-            pass
+        # Closing the window raises nothing: page.url keeps answering with the
+        # last URL, so the loop has to ask is_closed() or it spins forever.
+        logged_in = False
+        while not page.is_closed():
+            time.sleep(2)
+            url = page.url
+            if "login" not in url and "session" not in url:
+                log.info("Logged in! Current URL: %s", url)
+                logged_in = True
+                break
 
-        time.sleep(2)
-        page.close()
+        if logged_in:
+            time.sleep(2)
+            page.close()
         browser.close()
 
+    if not logged_in:
+        log.error("Browser closed before a GitHub login was seen; no session saved.")
+        return False
     log.info("Session saved to %s", BROWSER_DATA_DIR)
+    return True
 
 
 def _is_logged_in(page):
@@ -180,7 +186,8 @@ def main():
         sys.exit(1)
 
     if sys.argv[1] == "login":
-        do_login()
+        if not do_login():
+            sys.exit(1)
         return
 
     repos = []
