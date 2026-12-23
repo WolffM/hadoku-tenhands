@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import json
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -23,9 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import smoke_actionability as smoke  # noqa: E402
-from json_io import loads, read_json  # noqa: E402
-
-BACKFILL_DIR = REPO_ROOT / "scripts" / "backfill_output"
+from actionability_common import collect_targets, find_backfill_result, operator_context  # noqa: E402
 
 
 # ── shared CSS ──────────────────────────────────────────────────────────
@@ -207,53 +204,6 @@ def _h(s) -> str:
     return html.escape(str(s))
 
 
-def _find_backfill_result(slug: str, number: int) -> dict | None:
-    needle = f"{slug.replace('/', '__')}-{number}.json"
-    for f in BACKFILL_DIR.glob("*.json"):
-        if f.name.endswith(needle):
-            return json.loads(f.read_text())
-    return None
-
-
-def _operator_context(slug: str, number: int) -> dict:
-    needle_dir = f"{slug.replace('/', '__')}-{number}"
-    ctx: dict = {}
-    state_root = REPO_ROOT / "state"
-    if not state_root.exists():
-        return ctx
-    for batch in state_root.iterdir():
-        if not batch.is_dir():
-            continue
-        candidate = batch / needle_dir
-        if not candidate.is_dir():
-            continue
-        ctx["batch_id"] = batch.name
-        override_p = candidate / "awaiting" / "override_decision.json"
-        if override_p.exists():
-            ctx["override"] = read_json(override_p)
-        transitions_p = candidate / "transitions.jsonl"
-        if transitions_p.exists():
-            last_line = None
-            for raw in transitions_p.read_text().splitlines():
-                if raw.strip():
-                    last_line = raw
-            if last_line:
-                ctx["last_transition"] = loads(last_line, f"{transitions_p} (last line)")
-        outcomes_p = candidate / "outcomes" / "upstream_state.json"
-        if outcomes_p.exists():
-            ctx["outcome"] = read_json(outcomes_p)
-        # submission_judge — the judge that scored the AGENT'S PR at end
-        # of pipeline. Distinct from actionability rubric (which judges
-        # the ISSUE). Surfaced so operator can compare the two judges
-        # side by side: rubric says "should we dispatch this issue?",
-        # submission_judge said "is the resulting PR shippable?".
-        sj_p = candidate / "09-submittable" / "submission_judge.json"
-        if sj_p.exists():
-            ctx["submission_judge"] = read_json(sj_p)
-        break
-    return ctx
-
-
 def _verdict_class(verdict: str) -> str:
     return {"pass": "pass", "defer": "defer", "fail": "fail"}.get(verdict, "muted")
 
@@ -273,8 +223,8 @@ def render_issue_html(slug: str, number: int, anchor: str) -> tuple[str, dict]:
         )
 
     flags = smoke.compute_flags(data)
-    backfill = _find_backfill_result(slug, number)
-    op_ctx = _operator_context(slug, number)
+    backfill = find_backfill_result(slug, number)
+    op_ctx = operator_context(slug, number)
 
     title = data.get("title", "")
     verdict = (backfill or {}).get("rubric_verdict", "?") if backfill else "no_run"
@@ -546,28 +496,6 @@ def render_full_page(targets: list[tuple[str, int]]) -> str:
     )
 
 
-def _collect_targets(filt: str | None) -> list[tuple[str, int]]:
-    targets: list[tuple[str, int]] = []
-    seen = set()
-    skipped: list[str] = []
-    for f in sorted(BACKFILL_DIR.glob("*.json")):
-        if f.name == "_summary.json":
-            continue
-        d = read_json(f, skipped)
-        if not isinstance(d, dict):
-            continue
-        if filt and d.get("agreement") != filt:
-            continue
-        slug = d.get("slug")
-        num = d.get("number")
-        if slug and num and (slug, int(num)) not in seen:
-            seen.add((slug, int(num)))
-            targets.append((slug, int(num)))
-    if skipped:
-        print(f"  !! {len(skipped)} backfill result(s) unreadable, left out (listed above)", file=sys.stderr)
-    return targets
-
-
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/tmp/actionability_reviews.html",
@@ -576,7 +504,7 @@ def main(argv: list[str]) -> int:
                     help="Only render issues with this agreement class")
     args = ap.parse_args(argv)
 
-    targets = _collect_targets(args.filter)
+    targets = collect_targets(args.filter)
     if not targets:
         print("No backfill targets found.", file=sys.stderr)
         return 1

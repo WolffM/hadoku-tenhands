@@ -21,7 +21,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -29,53 +28,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import smoke_actionability as smoke  # noqa: E402
-from json_io import loads, read_json  # noqa: E402
+from actionability_common import BACKFILL_DIR, collect_targets, find_backfill_result, operator_context  # noqa: E402
 
-BACKFILL_DIR = REPO_ROOT / "scripts" / "backfill_output"
 REVIEWS_DIR = BACKFILL_DIR / "reviews"
 REVIEWS_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _find_backfill_result(slug: str, number: int) -> dict | None:
-    """Locate the backfill output JSON for a given slug+number, if any."""
-    needle = f"{slug.replace('/', '__')}-{number}.json"
-    for f in BACKFILL_DIR.glob("*.json"):
-        if f.name.endswith(needle):
-            return json.loads(f.read_text())
-    return None
-
-
-def _operator_context(slug: str, number: int) -> dict:
-    """Read the original operator-side context (override decision, last transition)
-    from the historical state dir, if present."""
-    needle_dir = f"{slug.replace('/', '__')}-{number}"
-    ctx: dict = {}
-    state_root = REPO_ROOT / "state"
-    if not state_root.exists():
-        return ctx
-    for batch in state_root.iterdir():
-        if not batch.is_dir():
-            continue
-        candidate = batch / needle_dir
-        if not candidate.is_dir():
-            continue
-        ctx["batch_id"] = batch.name
-        override_p = candidate / "awaiting" / "override_decision.json"
-        if override_p.exists():
-            ctx["override"] = read_json(override_p)
-        transitions_p = candidate / "transitions.jsonl"
-        if transitions_p.exists():
-            last_line = None
-            for raw in transitions_p.read_text().splitlines():
-                if raw.strip():
-                    last_line = raw
-            if last_line:
-                ctx["last_transition"] = loads(last_line, f"{transitions_p} (last line)")
-        outcomes_p = candidate / "outcomes" / "upstream_state.json"
-        if outcomes_p.exists():
-            ctx["outcome"] = read_json(outcomes_p)
-        break  # first match is enough
-    return ctx
 
 
 def render_markdown(slug: str, number: int) -> str:
@@ -86,8 +42,8 @@ def render_markdown(slug: str, number: int) -> str:
         return f"# {slug}#{number}\n\n!! Fetch errors: {data['errors']}\n"
 
     flags = smoke.compute_flags(data)
-    backfill = _find_backfill_result(slug, number)
-    op_ctx = _operator_context(slug, number)
+    backfill = find_backfill_result(slug, number)
+    op_ctx = operator_context(slug, number)
 
     lines: list[str] = []
     lines.append(f"# {slug}#{number}: {data.get('title','')}")
@@ -122,6 +78,13 @@ def render_markdown(slug: str, number: int) -> str:
         if op_ctx.get("last_transition"):
             lt = op_ctx["last_transition"]
             lines.append(f"- **last pipeline transition:** `{lt.get('to','?')}` — {(lt.get('reason') or '')[:200]}")
+        if op_ctx.get("submission_judge"):
+            sj = op_ctx["submission_judge"]
+            score = sj.get("score")
+            score_str = f" {score:.2f}" if isinstance(score, (int, float)) else ""
+            lines.append(f"- **submission_judge (agent's PR):** `{sj.get('verdict') or '?'}`{score_str}")
+            if sj.get("reasoning"):
+                lines.append(f"  > {sj['reasoning'][:600]}".replace("\n", "\n  > "))
         lines.append("")
 
     if backfill:
@@ -212,34 +175,6 @@ def render_markdown(slug: str, number: int) -> str:
     return "\n".join(lines)
 
 
-def _collect_backfill_targets(filt: str | None) -> list[tuple[str, int]]:
-    """Walk backfill_output/ and return (slug, number) pairs matching filter."""
-    targets: list[tuple[str, int]] = []
-    skipped: list[str] = []
-    for f in sorted(BACKFILL_DIR.glob("*.json")):
-        if f.name == "_summary.json":
-            continue
-        d = read_json(f, skipped)
-        if not isinstance(d, dict):
-            continue
-        if filt and d.get("agreement") != filt:
-            continue
-        slug = d.get("slug")
-        num = d.get("number")
-        if slug and num:
-            targets.append((slug, int(num)))
-    if skipped:
-        print(f"  !! {len(skipped)} backfill result(s) unreadable, left out (listed above)", file=sys.stderr)
-    # Dedupe (an issue can be in multiple batches)
-    seen = set()
-    deduped: list[tuple[str, int]] = []
-    for t in targets:
-        if t not in seen:
-            seen.add(t)
-            deduped.append(t)
-    return deduped
-
-
 _SMOKE_SET = [
     ("keycloak/keycloak", 46523),
     ("microsoft/pyright", 11408),
@@ -269,7 +204,7 @@ def main(argv: list[str]) -> int:
     if args.smoke_only:
         targets = _SMOKE_SET
     elif args.all:
-        targets = _collect_backfill_targets(args.filter)
+        targets = collect_targets(args.filter)
     else:
         ap.print_help()
         return 1

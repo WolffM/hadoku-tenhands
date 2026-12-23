@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,10 @@ _SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 
 
 def _load(name: str):
+    # The scripts import their siblings (json_io, actionability_common) by
+    # bare name, as they do when run from scripts/.
+    if str(_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(_SCRIPTS))
     spec = importlib.util.spec_from_file_location(name, _SCRIPTS / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -91,17 +96,16 @@ def test_backfill_cohort_counts_what_it_left_out(tmp_path, monkeypatch, capsys):
     assert "acme__corrupt-2" in err and "acme__listjudge-4" in err
 
 
-@pytest.mark.parametrize("script", ["review_actionability", "render_actionability_html"])
-def test_operator_context_names_the_unreadable_file(script, tmp_path, monkeypatch, capsys):
-    mod = _load(script)
-    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+def test_operator_context_names_the_unreadable_file(tmp_path, capsys):
+    common = _load("actionability_common")
     iss = _issue(tmp_path, "b1", "acme__repo-5", override="{oops")
     _write(iss / "transitions.jsonl", '{"to": "eligible"}\n{"to": "aborted"\n')
 
-    ctx = mod._operator_context("acme/repo", 5)
+    ctx = common.operator_context("acme/repo", 5, tmp_path / "state")
 
     assert ctx["batch_id"] == "b1"
     assert ctx["outcome"] == {"state": "not_submitted"}
+    assert ctx["submission_judge"] == {"verdict": "pass", "score": 7}
     assert ctx["override"] is None
     assert ctx["last_transition"] is None
     err = capsys.readouterr().err
@@ -109,15 +113,32 @@ def test_operator_context_names_the_unreadable_file(script, tmp_path, monkeypatc
     assert "transitions.jsonl (last line)" in err
 
 
-@pytest.mark.parametrize("script,fn", [("review_actionability", "_collect_backfill_targets"),
-                                       ("render_actionability_html", "_collect_targets")])
-def test_collect_targets_reports_a_corrupt_result(script, fn, tmp_path, monkeypatch, capsys):
-    mod = _load(script)
-    monkeypatch.setattr(mod, "BACKFILL_DIR", tmp_path)
+def test_collect_targets_reports_a_corrupt_result(tmp_path, capsys):
+    common = _load("actionability_common")
     _write(tmp_path / "b1__acme__repo-1.json", json.dumps({"slug": "acme/repo", "number": 1}))
+    _write(tmp_path / "b2__acme__repo-1.json", json.dumps({"slug": "acme/repo", "number": 1}))
     _write(tmp_path / "b1__acme__repo-2.json", '{"slug": "acme/re')
 
-    assert getattr(mod, fn)(None) == [("acme/repo", 1)]
+    assert common.collect_targets(None, tmp_path) == [("acme/repo", 1)]
     err = capsys.readouterr().err
     assert "b1__acme__repo-2.json" in err
     assert "1 backfill result(s) unreadable" in err
+
+
+def test_find_backfill_result_reports_a_corrupt_result(tmp_path, capsys):
+    common = _load("actionability_common")
+    _write(tmp_path / "b1__acme__repo-1.json", json.dumps({"slug": "acme/repo", "number": 1}))
+    _write(tmp_path / "b1__acme__repo-2.json", '{"slug": "acme/re')
+
+    assert common.find_backfill_result("acme/repo", 1, tmp_path) == {"slug": "acme/repo", "number": 1}
+    assert common.find_backfill_result("acme/repo", 2, tmp_path) is None
+    assert common.find_backfill_result("acme/repo", 3, tmp_path) is None
+    assert "b1__acme__repo-2.json" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("script", ["review_actionability", "render_actionability_html"])
+def test_both_scripts_read_through_the_shared_module(script):
+    mod = _load(script)
+    common = sys.modules["actionability_common"]
+    for name in ("find_backfill_result", "operator_context", "collect_targets"):
+        assert getattr(mod, name) is getattr(common, name)
